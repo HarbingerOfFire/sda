@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
 import util
 import gradient_median as gm
+from psf_fit import DEFAULT_FIT_MAX_NFEV
 from detection_pipeline import (detect_gabor, detect_fft, match_candidates,
                                 fit_candidates, deduplicate, exclude_boundary)
 
@@ -50,8 +51,12 @@ def main():
     parser.add_argument("--matching-method", choices=("kdtree", "brute-force"),
                         default="kdtree")
     parser.add_argument("--edge-margin", type=int, default=0)
+    parser.add_argument("--fit-max-nfev", type=int, default=DEFAULT_FIT_MAX_NFEV,
+                        help="Moffat solver evaluation budget per candidate (default: %(default)s)")
     parser.add_argument("--no-show", action="store_true")
     args = parser.parse_args()
+    if args.fit_max_nfev < 1:
+        parser.error("--fit-max-nfev must be a positive integer")
     if (args.edge_margin < 0 or args.gabor_orientations < 1
         or args.psf_size < 3 or args.psf_size % 2 == 0
         or args.psf_fwhm <= 0 or args.psf_beta <= 0
@@ -61,9 +66,9 @@ def main():
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
     times = {}
-    def timed(name, fn, *values):
+    def timed(name, fn, *values, **kwargs):
         start = perf_counter()
-        result = fn(*values)
+        result = fn(*values, **kwargs)
         times[name] = perf_counter() - start
         return result
     start = perf_counter()
@@ -79,7 +84,8 @@ def main():
     matched = timed("matching", match_candidates, gabor, fft,
                     args.match_radius, args.matching_method)
     fit_diagnostics = []
-    fitted = timed("fitting", fit_candidates, image, matched, fit_diagnostics)
+    fitted = timed("fitting", fit_candidates, image, matched, fit_diagnostics,
+                   max_nfev=args.fit_max_nfev)
     final = timed("deduplication", deduplicate, fitted)
     elapsed = perf_counter() - start
     counts = dict(gabor=len(gabor), fft=len(fft), matched=len(matched),
@@ -106,6 +112,10 @@ def main():
         median_seconds=float(np.median(fit_seconds)) if fit_seconds else None,
         p95_seconds=float(np.percentile(fit_seconds, 95)) if fit_seconds else None,
         max_seconds=max(fit_seconds) if fit_seconds else None,
+        failed_seconds=sum(row["elapsed_seconds"] for row in fit_diagnostics
+                           if row["status"] != "converged"),
+        max_successful_nfev=max((row["nfev"] for row in fit_diagnostics
+                                 if row["status"] == "converged"), default=None),
         nonfinite_covariances=sum(row.get("covariance_finite") is False
                                   for row in fit_diagnostics),
     )
