@@ -232,13 +232,21 @@ modeled by the simple background-only formula. The SNR value is not a
 calibrated effective threshold for the Gabor/FFT detector.
 
 The catalog workflow requires an online Gaia DR3 query and celestial WCS.
-It queries the enclosing sky region without a magnitude cutoff, rejects
-a result reaching the query safety cap, then projects and selects the
-actual image footprint (optionally `--edge-margin 8`). It uses the same
+It queries the enclosing sky region to a conservative G ceiling:
+V_limit + conditional error + `--g-padding` (default 1 mag).
+The existing V polynomial gives V > G throughout the allowed BP-RP
+range [0,3], so this ceiling retains all eligible sources at the
+central and faint V limits. An independent SELECT COUNT(*) query with
+the identical WHERE clause must agree with the number of rows retrieved,
+before any projection or photometric cuts. A result that is silently
+truncated by a server cap is rejected even if ADQL TOP was larger.
+The code then projects and selects the actual image footprint
+(optionally `--edge-margin 8`). It uses the same
 existing Johnson V conversion as zero_point.py, and the calibration's
 BP-RP range [0,3]. It reports eligible counts at V_limit and its conditional
 plus/minus magnitude shifts, together with exclusions for missing colors
-or colors outside that range. The query and projected CSV are saved for
+or colors outside that range within the retrieved G range. Both queries
+and the projected CSV are saved for
 reproducibility. A count sensitivity interval is not a statistical
 confidence interval or a prediction that every source is detectable.
 Gaia incompleteness, saturation, blends, proper motion/epoch differences
@@ -254,3 +262,14 @@ population at a deeper corrected limiting magnitude.
 Before considering scientific comparisons, check the calibration output,
 limit table and Gaia population counts. Injection/recovery and coordinate
 crossmatching are separate next experiments.
+
+If rerunning an earlier count, specify a new output directory to retain
+the old diagnostics. For example:
+
+```sh
+python expected_stars.py --limits diagnostics/pr5_limits/limits.json --output diagnostics/pr5_expected_verified
+```
+
+The reported expected and retrieved row counts must match. The initial
+uncut reference query returned exactly 50000 rows despite TOP 50001;
+its catalog count is provisional until the count-verified query succeeds.
