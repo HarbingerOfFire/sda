@@ -368,3 +368,68 @@ offset is diagnostic only: no shifts are fitted or applied here.
 Injection/recovery, a chance-match control, WCS/epoch validation and
 additional fields are later steps. Do not choose a match radius solely
 to maximize the association fraction.
+
+## Offline astrometric diagnostics (PR #7)
+
+Use the saved **provenance-verified** PR #6 run, PR #5 calibration CSV/JSON,
+Gaia footprint and limiting-magnitude JSON. No FITS reread or Gaia query is
+needed. The audit rejects mismatched FITS hashes, calibration CSV hashes,
+detection catalog/run hashes, mismatched limits and non-reproducible PR #6
+association identities. Keep the original input files; do not resave the CSVs.
+
+```sh
+python -m unittest discover -s tests -v
+python astrometry.py --detections diagnostics/pr6_detection --gaia diagnostics/pr5_expected_verified --limits diagnostics/pr5_limits/limits.json --calibration diagnostics/pr5_calibration --crossmatch diagnostics/pr6_verified --output diagnostics/pr7_audit
+```
+
+The audit distinguishes two comparisons: raw-image DAOStarFinder centroids
+from the photometric calibration versus Gaia WCS pixels, and SDA centroid
+positions versus those raw centroids for shared Gaia source IDs. The selected
+photometric standards are **not independent astrometric ground truth**:
+they were already quality-selected and Gaia-matched. Examine the quadrant
+summaries for possible WCS spatial structure; a translation cannot diagnose
+a distortion, epoch mismatch, or coordinate-convention error by itself.
+
+- `anchor_residuals.csv`: one row per shared source/stage (including raw DAO);
+  signed detection-minus-Gaia and detection-minus-raw offsets, association
+  ambiguity and split. `residual_summary.csv` aggregates median signed offsets,
+  median and 90th percentile radial separations. `spatial_residuals.csv` uses
+  four fixed image quadrants.
+- `offset_validation.csv`: all common calibration IDs are split once by seed
+  (default 851) into training and held-out sets. SDA fits a median translation
+  using only training anchors with mutually unique PR #6 radius neighbors;
+  raw DAO uses its already-selected common standards. The held-out residuals
+  use fixed, originally matched source pairs. At least 10 usable anchors in
+  each subset are required; otherwise translation and validation are blank.
+  The translation is the negative training median bias. The
+  `train_bias_*` columns give componentwise 95% bootstrap intervals for the
+  *bias*, not the signed translation. Positive paired improvement means
+  smaller separation; its 95% interval resamples both subsets independently
+  and refits the translation (default 2000 repeats).
+- `offset_rematch.csv`: exploratory one-to-one association before/after
+  applying a training-only translation, with the same kept detections and
+  Gaia denominator in each comparison. Detections crossing the original
+  footprint under translation are removed from both arms. Report recovery
+  for all sources and for all held-out calibration IDs, including those
+  previously unmatched. This is not a new default benchmark or a full
+  independent validation of the WCS.
+- `chance_controls.csv`, `chance_summary.csv`: compare the unshifted catalog
+  with 16 fixed displacements in eight directions at 10 and 20 times the
+  existing radius (20 and 40 px at 2 px). Wrap within the common rectangular
+  footprint to preserve source counts and photometry. The range and median
+  describe these correlated controls, not a calibrated false-positive rate;
+  wrapping introduces seams and the local density and clustering can matter.
+- `source_recovery.csv` and `stage_transitions.csv`: Gaia ID-level membership
+  and retained/lost/gained reference counts for all and bright subsets.
+  Independent stage assignments can change identities; these transitions
+  are not a reconstruction of detector-candidate lineage.
+- `astrometry.json`: exact input SHA-256 fingerprints, split settings,
+  image/footprint and limitations.
+
+The bootstrap intervals are conditional on the selected stars and fixed
+pairs. They do not model correlated WCS, epoch/proper-motion or selection
+systematics. For a convergence check repeat the same command with
+`--bootstrap-repeats 4000 --output diagnostics/pr7_audit_4000`; compare
+interval endpoints rather than refitting a different seed/split.
+All other outputs should be numerically unchanged. Never overwrite the
+original catalogs. No threshold, radius, WCS, or detector default changes.
