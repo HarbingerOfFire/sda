@@ -147,16 +147,18 @@ def match_candidates(rough_centroids, fft_centroids, match_radius=2.0,
     return matched
 
 
-def fit_candidates(image, matched_centroids, diagnostics=None):
+def fit_candidates(image, matched_centroids, diagnostics=None, *,
+                   max_nfev=psf_fit.DEFAULT_FIT_MAX_NFEV):
     """Fit in original order; optionally collect one diagnostic per attempt."""
     fit_results = []
     for i, (y, x) in enumerate(matched_centroids):
         if diagnostics is None:
-            res = psf_fit.moffat_psf(image, x, y)
+            res = psf_fit.moffat_psf(image, x, y, max_nfev=max_nfev)
         else:
             info = {}
             start = perf_counter()
-            res = psf_fit.moffat_psf(image, x, y, diagnostics=info)
+            res = psf_fit.moffat_psf(image, x, y, diagnostics=info,
+                                     max_nfev=max_nfev)
             diagnostics.append(dict(candidate_index=i, x=x, y=y,
                                     elapsed_seconds=perf_counter() - start,
                                     **info))
