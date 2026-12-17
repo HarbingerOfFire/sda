@@ -53,3 +53,63 @@ Default thresholds and matching/fitting order are preserved. The edge margin fil
 Each run writes Gabor, FFT, matched, fitted and final CSV catalogs (zero-based x/y pixel coordinates), four overlays, and run.json containing configuration, counts and computational stage timings. Fitted amplitudes refer to the preprocessed image, not calibrated photometry. Computational runtime excludes CSV/plot generation and interactive viewing.
 
 Reference regression counts from the prior execution: Gabor 4072, FFT 4415, matched 1746, final 1334. These are provisional counts for the same input and environment, not ground truth. Compare the default run first; only then compare edge-margin experiments. No photometric calibration changes are included.
+
+## Candidate-matching optimization and fit diagnostics
+
+The default matcher uses a SciPy cKDTree spatial index, followed by the
+original inclusive Euclidean radius test. It retains the Gabor coordinates
+and order (including duplicates); multiple Gabor candidates may match the
+same FFT candidate. Use `--matching-method brute-force` to run the original
+nested comparison with the same downstream fitting and exports. The edge
+margin remains zero by default; the detection thresholds, Moffat guesses,
+bounds, fit budget and deduplication rules are unchanged.
+
+```sh
+python -m unittest discover -s tests -v
+python detect.py --no-show --output diagnostics/pr3_baseline
+python detect.py --no-show --edge-margin 8 --output diagnostics/pr3_edge8
+python benchmark_matching.py diagnostics/baseline --repeats 3
+python benchmark_matching.py diagnostics/edge8 --repeats 3
+```
+
+Use the previous PR #2 output directories for the benchmark commands. The
+benchmark replays the saved Gabor/FFT CSVs with both matchers, checks the
+entire ordered matched-coordinate list against `matched.csv`, and reports
+each matching-only timing and its median. This avoids rerunning FITS
+preprocessing, fitting or plots. To compare full pipeline timings with the
+same instrumented fitter, also run:
+
+```sh
+python detect.py --no-show --matching-method brute-force --output diagnostics/pr3_brute
+```
+
+Expected full-pipeline regression counts on the original reference image
+and environment:
+
+| Configuration | Gabor | FFT | Matched | Fitted | Final |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Default | 4072 | 4415 | 1746 | 1743 | 1334 |
+| Edge margin 8 | 3544 | 3860 | 1683 | 1683 | 1282 |
+
+Check the ordered matched/fitted/final catalogs against PR #2 (not just
+counts). On the same input and software environment they should be
+numerically identical; investigate differences before merging. Compare
+matching-only timings separately from whole-pipeline timings. Rerun
+benchmarks if timing variability is material.
+
+All runs additionally write `fit_diagnostics.csv` (one row per matched
+candidate in matching order, including failures). Its zero-based
+`candidate_index` identifies the row of `matched.csv` excluding the header.
+It records input pixel coordinates, elapsed fit-call seconds, status,
+SciPy termination code (`ier`), solver-reported function evaluations
+(`nfev`), covariance finiteness and termination/error message.
+Failed attempts have blank fields when SciPy did not return those
+measurements. A successful numerical termination or finite covariance is
+not a validated stellar detection or a calibrated uncertainty. No fit
+rejection rules were added. SciPy 1.9 or newer is required for the optional
+full fit output.
+
+The existing `run.json` records the matching method and NumPy/SciPy
+versions, and adds a fit summary with status counts, median, 95th-percentile
+and maximum attempt duration, and count of returned nonfinite covariances.
+Existing star catalogs and overlay formats are unchanged.
