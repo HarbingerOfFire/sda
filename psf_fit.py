@@ -1,0 +1,127 @@
+import numpy as np
+from scipy import optimize
+import kernel
+
+def guassian_psf(img: np.ndarray, x0, y0):
+    halfwidth=7
+
+    x0i, y0i = int(round(x0)), int(round(y0))
+    x1, x2 = x0i-halfwidth, x0i+halfwidth+1
+    y1, y2 = y0i-halfwidth, y0i+halfwidth+1
+
+    x1, y1 = max(x1, 0), max(y1,0)
+    x2, y2 = min(x2, img.shape[1]), min(y2, img.shape[0])
+
+    cutout = img[y1:y2, x1:x2]
+    if cutout.size==0: 
+        return None
+    
+    y,x = np.mgrid[0:cutout.shape[0], 0:cutout.shape[1]]
+
+    amp_guess = cutout.max() - np.median(cutout)
+    xo_guess, yo_guess = np.unravel_index(np.argmax(cutout), cutout.shape)[::-1]
+    p0 = (amp_guess, xo_guess, yo_guess, 2.0, 2.0, 0.0, np.median(cutout))
+
+    try:
+        popt, _ = optimize.curve_fit(kernel.twoD_Gaussian,
+                                     (x,y),
+                                     cutout.ravel(),
+                                     p0=p0,
+                                     maxfev=10000)
+    except RuntimeError:
+        return None
+    
+    amp, xo, yo, sigx, sigy, theta, offset = popt
+    return x1+xo, y1+yo, amp, sigx, sigy, theta, offset
+
+def moffat_psf(img: np.ndarray, x0, y0):
+    halfwidth = 7
+
+    x0i, y0i = int(round(x0)), int(round(y0))
+    x1, x2 = x0i - halfwidth, x0i + halfwidth + 1
+    y1, y2 = y0i - halfwidth, y0i + halfwidth + 1
+
+    # Clip to image boundaries
+    x1, y1 = max(x1, 0), max(y1, 0)
+    x2, y2 = min(x2, img.shape[1]), min(y2, img.shape[0])
+
+    cutout = img[y1:y2, x1:x2]
+
+    if cutout.size == 0:
+        return None
+
+    # Coordinate grid
+    y, x = np.mgrid[0:cutout.shape[0], 0:cutout.shape[1]]
+
+    # Initial guesses
+    background = np.median(cutout)
+    amp_guess = cutout.max() - background
+
+    yo_guess, xo_guess = np.unravel_index(
+        np.argmax(cutout),
+        cutout.shape
+    )
+
+    alpha_x_guess = 2.0
+    alpha_y_guess = 2.0
+    beta_guess = 2.5
+    theta_guess = 0.0
+
+    p0 = (
+        amp_guess,
+        xo_guess,
+        yo_guess,
+        alpha_x_guess,
+        alpha_y_guess,
+        beta_guess,
+        theta_guess,
+        background
+    )
+
+    # Bounds help prevent pathological Moffat solutions
+    lower = (
+        0,                  # amp
+        0,                  # xo
+        0,                  # yo
+        0.1,                # alpha_x
+        0.1,                # alpha_y
+        1.01,               # beta
+        -np.pi / 2,         # theta
+        -np.inf             # offset
+    )
+
+    upper = (
+        np.inf,             # amp
+        cutout.shape[1],    # xo
+        cutout.shape[0],    # yo
+        halfwidth * 2,      # alpha_x
+        halfwidth * 2,      # alpha_y
+        20.0,               # beta
+        np.pi / 2,          # theta
+        np.inf              # offset
+    )
+
+    try:
+        popt, _ = optimize.curve_fit(
+            kernel.twoD_Moffat,
+            (x, y),
+            cutout.ravel(),
+            p0=p0,
+            bounds=(lower, upper),
+            maxfev=10000
+        )
+    except (RuntimeError, ValueError):
+        return None
+
+    amp, xo, yo, alpha_x, alpha_y, beta, theta, offset = popt
+
+    return (
+        x1 + xo,
+        y1 + yo,
+        amp,
+        alpha_x,
+        alpha_y,
+        beta,
+        theta,
+        offset
+    )
