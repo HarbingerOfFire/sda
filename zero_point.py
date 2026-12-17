@@ -38,6 +38,9 @@ Requirements:
     pip install numpy scipy pandas matplotlib astropy astroquery photutils
 """
 
+import argparse
+import json
+from pathlib import Path
 import warnings
 warnings.filterwarnings("ignore")
 
@@ -63,12 +66,24 @@ from photutils.aperture import (
 from scipy.spatial import cKDTree
 from scipy.optimize import curve_fit
 
+from photometry import (APERTURE_RADIUS as CALIBRATION_APERTURE_RADIUS,
+                        COLOR_MIN, COLOR_MAX, FLUX_BASIS, exposure_seconds,
+                        gaia_to_johnson_v, image_sha256, instrumental_magnitude,
+                        require_integrated_counts, summarize_zero_point)
+
 
 # ============================================================
 # USER SETTINGS
 # ============================================================
 
-FITS_FILE = "ref/ref.fits"
+parser = argparse.ArgumentParser(description="Calibrate aperture counts/s to estimated Johnson V")
+parser.add_argument("--input", default="ref/ref.fits")
+parser.add_argument("--output", default="diagnostics/calibration")
+parser.add_argument("--exposure-seconds", type=float)
+args = parser.parse_args()
+FITS_FILE = args.input
+OUTPUT_DIR = Path(args.output)
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 # ============================================================
@@ -96,7 +111,7 @@ FWHM_PIXELS = 3.0
 #
 # You can change these.
 #
-APERTURE_RADIUS = 4.0
+APERTURE_RADIUS = CALIBRATION_APERTURE_RADIUS
 
 ANNULUS_R_IN = 6.0
 ANNULUS_R_OUT = 10.0
@@ -126,8 +141,7 @@ GAIA_V_MAX = 17.0
 # COLOR RANGE
 # ============================================================
 
-COLOR_MIN = 0.0
-COLOR_MAX = 3.0
+# COLOR_MIN and COLOR_MAX are shared with the catalog count.
 
 
 # ============================================================
@@ -204,11 +218,11 @@ MIN_CALIBRATION_STARS = 10
 # OUTPUT FILES
 # ============================================================
 
-CSV_FILE = "zp/jc_v_calibration_stars.csv"
+CSV_FILE = OUTPUT_DIR / "jc_v_calibration_stars.csv"
 
-PLOT_ZP = "zp/jc_v_zero_point.png"
-PLOT_RESIDUAL = "zp/jc_v_residuals.png"
-PLOT_IMAGE = "zp/jc_v_calibration_stars.png"
+PLOT_ZP = OUTPUT_DIR / "jc_v_zero_point.png"
+PLOT_RESIDUAL = OUTPUT_DIR / "jc_v_residuals.png"
+PLOT_IMAGE = OUTPUT_DIR / "jc_v_calibration_stars.png"
 
 
 # ============================================================
@@ -257,39 +271,6 @@ def robust_sigma_clip(values, sigma=2.5, iterations=5):
         good &= new_good
 
     return good
-
-
-def get_exptime(header):
-
-    keys = [
-        "EXPTIME",
-        "EXPOSURE",
-        "EXP_TIME",
-        "ITIME",
-    ]
-
-    for key in keys:
-
-        if key in header:
-
-            try:
-                value = float(header[key])
-
-                if np.isfinite(value) and value > 0:
-                    return value
-
-            except Exception:
-                pass
-
-    print(
-        "WARNING: No valid exposure time found."
-    )
-
-    print(
-        "Using EXPTIME = 1 second."
-    )
-
-    return 1.0
 
 
 def get_saturation_level(header, image):
@@ -352,44 +333,6 @@ def get_saturation_level(header, image):
     )
 
     return saturation
-
-
-def gaia_to_johnson_v(g, bp_rp):
-
-    """
-    Gaia DR3 transformation:
-
-        G - V =
-            -0.02704
-            + 0.01424*C
-            - 0.21560*C^2
-            + 0.01426*C^3
-
-    where:
-
-        C = BP-RP
-
-    Therefore:
-
-        V = G - (G-V)
-    """
-
-    c = np.asarray(
-        bp_rp,
-        dtype=float
-    )
-
-    g_minus_v = (
-        -0.02704
-        + 0.01424 * c
-        - 0.21560 * c**2
-        + 0.01426 * c**3
-    )
-
-    return (
-        np.asarray(g, dtype=float)
-        - g_minus_v
-    )
 
 
 def print_section(title):
@@ -500,9 +443,8 @@ print(wcs)
 
 print_section("EXPOSURE")
 
-exptime = get_exptime(
-    header
-)
+require_integrated_counts(header)
+exptime, exposure_source = exposure_seconds(header, args.exposure_seconds)
 
 print(
     f"Exposure time: {exptime:.3f} seconds"
@@ -1708,13 +1650,7 @@ if len(flux) < MIN_CALIBRATION_STARS:
 # 21. INSTRUMENTAL MAGNITUDE
 # ============================================================
 
-m_inst = (
-    -2.5
-    *
-    np.log10(
-        flux / exptime
-    )
-)
+m_inst = instrumental_magnitude(flux, exptime)
 
 
 V = np.asarray(
@@ -2137,6 +2073,20 @@ calibration.to_csv(
     CSV_FILE,
     index=False
 )
+
+
+summary = dict(summarize_zero_point(zp_individual),
+               flux_basis=FLUX_BASIS, calibration_model="median_no_color_term",
+               aperture_radius_pixels=APERTURE_RADIUS,
+               exposure_seconds=exptime, exposure_source=exposure_source,
+               image_path=str(FITS_FILE), image_sha256=image_sha256(FITS_FILE),
+               image_shape=[ny, nx], bunit=str(header.get("BUNIT", "")),
+               calibration_csv=str(CSV_FILE), calibration_csv_sha256=image_sha256(CSV_FILE),
+               color_min=COLOR_MIN, color_max=COLOR_MAX)
+summary_path = OUTPUT_DIR / "calibration.json"
+summary_path.write_text(json.dumps(summary, indent=2))
+print(f"Saved {summary_path}")
+print(f"Bootstrap median ZP random error: {summary['zero_point_random_error_mag']:.5f} mag")
 
 
 print(

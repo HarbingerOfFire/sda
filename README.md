@@ -8,8 +8,9 @@ Research prototype for detecting stellar candidates from FITS imagery using inde
 | --- | --- | --- | --- |
 | Detect candidates | `detect.py` | `ref/ref.fits` | Gabor, FFT, matched and fitted star counts; diagnostic plot |
 | Construct synthetic Gaia field | `gaia_recon.py` | `ref/ref.fits`, catalog query | `recon/` catalog, synthetic FITS and figures |
-| Derive photometric zero point | `zero_point.py` | `ref/ref.fits` and Gaia DR3 | `zp/` calibration CSV and plots |
-| Estimate threshold-limited magnitude | `sig_lim.py` | `ref/ref.fits`, zero point, noise model | SNR/magnitude table |
+| Derive photometric zero point | `zero_point.py` | `ref/ref.fits` and Gaia DR3 | Calibration CSV, JSON and plots |
+| Estimate threshold-limited magnitude | `sig_lim.py` | FITS, calibration JSON or audited legacy CSV, noise model | SNR/magnitude table and limits.json |
+| Count eligible catalog stars | `expected_stars.py` | FITS WCS, limits.json, Gaia DR3 | Projected Gaia CSV and expected_stars.json |
 
 Supporting modules: `kernel.py` (Gabor and PSF models), `psf_fit.py` (profile fitting), `gradient_median.py` (gradient preprocessing), and `util.py` (FITS and robust statistics).
 
@@ -23,17 +24,18 @@ From the repository root, with Python 3 and the libraries in `requirements.txt` 
 python detect.py
 python zero_point.py
 python sig_lim.py
+python expected_stars.py
 python gaia_recon.py
 ```
 
-Run commands separately; these are scripts with hardcoded settings, not a unified pipeline. Gaia-related scripts require network access and usable FITS celestial WCS. Start with `python detect.py` to review the existing detection methods. Running all scripts is **not** necessary for the initial detection benchmark.
+Run commands separately. For the calibrated catalog-count workflow, run zero_point.py, then sig_lim.py, then expected_stars.py. Gaia-related scripts require network access and usable FITS celestial WCS. Start with `python detect.py` to review the existing detection methods. Running all scripts is **not** necessary for the initial detection benchmark.
 
 ## Scientific cautions and next experiments
 
 - `detect.py` computes Gabor and FFT candidates separately, then **requires a match** for the final list. Report the two independent counts as well as the intersection; do not interpret the intersection as total stars visible.
 - It currently performs FFT matched filtering on the gradient-preprocessed image, not on unmodified raw photometric flux. Treat its detection amplitudes as filter responses, not directly as calibrated flux.
-- The photometric zero point is based on `flux / EXPTIME`, whereas the limiting-magnitude helper treats input flux in ADU. Verify matching units and exposure normalization before interpreting the expected catalog count.
-- `sig_lim.py` contains provisional constants for zero point, SNR threshold and effective PSF area. Its magnitude limit is an analytic approximation, not a measured completeness function.
+- The photometric zero point and limiting magnitude both use aperture flux divided by exposure seconds. The default aperture-noise model is an analytic approximation, not a measured completeness function. Explicitly rate-valued images are rejected; a missing BUNIT still requires the integrated-count assumption.
+- The original synthetic reconstruction remains a separate legacy workflow with its original color transformation and magnitude cutoff; use `expected_stars.py` for the consistent calibrated population count.
 - Use a conventional baseline such as DAOStarFinder and injection/recovery experiments to measure completeness, purity, centroid error, and sensitivity to crowded fields.
 - Synthetic Gaia field reconstruction uses a simplified PSF model and requires assumptions about catalog depth, photometric transformation and noise. Do not treat it as independent proof of observed detectable-star counts.
 
@@ -164,3 +166,110 @@ images before considering any default change. Repeat timings when needed;
 single-run timing differences are not controlled performance estimates.
 Finite covariances and numerical termination are not scientific accuracy
 or completeness measurements.
+
+## Photon-count normalization and catalog population (PR #5)
+
+The calibration is defined on background-subtracted aperture counts per
+second, not total integrated counts. The limiting-flux model uses
+
+```text
+sigma_F = sigma_background * sqrt(A_noise)
+F_limit = SNR * sigma_F
+V_limit = ZP - 2.5 * log10(F_limit / exposure_seconds)
+```
+
+Here the background sigma is global, sigma-clipped on the raw image.
+The default effective noise area is the geometric area of the same
+aperture used for the zero point (radius 4 px, area about 50.27 px).
+This assumes independent pixel noise. An alternative effective noise area
+can be supplied for the **same aperture-flux scale**; do not silently
+substitute a total-PSF flux convention. The default selected SNR is now 5
+(rather than the old exploratory SNR 1); the full table includes both.
+
+### Fast offline validation with the existing calibration CSV
+
+```sh
+python -m unittest discover -s tests -v
+python sig_lim.py --calibration-csv zp/jc_v_calibration_stars.csv --snr 5 --output diagnostics/pr5_legacy
+```
+
+The saved calibration CSV has 809 selected standards; its algebra agrees
+with the counts/s convention at 30 seconds, with median ZP 20.81898479 mag.
+The seeded bootstrap standard deviation of the median is about 0.002445 mag
+(scatter among standards about 0.04705 mag). The legacy CSV option checks
+the flux, instrumental magnitude, color conversion and individual ZP
+identities against the current image exposure. Its image identity and
+aperture radius cannot be recovered from that CSV alone; it is an explicit
+provisional reuse, assuming the existing 4 px aperture unless overridden.
+
+### Fresh calibration, then expected catalog population
+
+```sh
+python zero_point.py --output diagnostics/pr5_calibration
+python sig_lim.py --calibration diagnostics/pr5_calibration/calibration.json --snr 5 --output diagnostics/pr5_limits
+python expected_stars.py --limits diagnostics/pr5_limits/limits.json --output diagnostics/pr5_expected
+```
+
+The fresh zero point writes the previous plots/CSV plus calibration.json,
+including the actual FITS SHA-256 fingerprint, aperture, exposure, flux
+convention, and bootstrap median random uncertainty. It no longer falls
+back to 1 second when exposure metadata are missing. Use an explicit
+`--exposure-seconds` on both calibration and limit commands if necessary.
+Default outputs are under diagnostics rather than overwriting the
+checked-in zp files. The median model is used, not the fitted color-term
+model.
+
+The limiting-magnitude script writes limits.json, including counts and
+counts/s, all SNR thresholds and propagated **conditional** magnitude
+uncertainty. The bootstrap resamples already-selected standards; it does
+not capture standard selection or shared systematics. Optional
+`--background-sigma-error`, `--noise-area-error` and
+`--systematic-mag-error` include independent user-supplied uncertainty
+components. Missing terms are identified, not claimed to be zero.
+Source Poisson noise, background-annulus uncertainty, correlated noise,
+spatial noise variations and passband/transformation systematics are not
+modeled by the simple background-only formula. The SNR value is not a
+calibrated effective threshold for the Gabor/FFT detector.
+
+The catalog workflow requires an online Gaia DR3 query and celestial WCS.
+It queries the enclosing sky region to a conservative G ceiling:
+V_limit + conditional error + `--g-padding` (default 1 mag).
+The existing V polynomial gives V > G throughout the allowed BP-RP
+range [0,3], so this ceiling retains all eligible sources at the
+central and faint V limits. An independent SELECT COUNT(*) query with
+the identical WHERE clause must agree with the number of rows retrieved,
+before any projection or photometric cuts. A result that is silently
+truncated by a server cap is rejected even if ADQL TOP was larger.
+The code then projects and selects the actual image footprint
+(optionally `--edge-margin 8`). It uses the same
+existing Johnson V conversion as zero_point.py, and the calibration's
+BP-RP range [0,3]. It reports eligible counts at V_limit and its conditional
+plus/minus magnitude shifts, together with exclusions for missing colors
+or colors outside that range within the retrieved G range. Both queries
+and the projected CSV are saved for
+reproducibility. A count sensitivity interval is not a statistical
+confidence interval or a prediction that every source is detectable.
+Gaia incompleteness, saturation, blends, proper motion/epoch differences
+and uncertain magnitude transformations remain limitations.
+
+For an apples-to-apples diagnostic of the previous provisional 23.2 px
+noise area and SNR 1, explicitly set `--noise-area 23.2 --snr 1` with a
+verified calibration. For 30 seconds the exposure correction alone is
++3.692803 mag relative to treating integrated counts as counts/s. Do not
+reuse the old truncated synthetic catalog at V=16.2925 as a complete
+population at a deeper corrected limiting magnitude.
+
+Before considering scientific comparisons, check the calibration output,
+limit table and Gaia population counts. Injection/recovery and coordinate
+crossmatching are separate next experiments.
+
+If rerunning an earlier count, specify a new output directory to retain
+the old diagnostics. For example:
+
+```sh
+python expected_stars.py --limits diagnostics/pr5_limits/limits.json --output diagnostics/pr5_expected_verified
+```
+
+The reported expected and retrieved row counts must match. The initial
+uncut reference query returned exactly 50000 rows despite TOP 50001;
+its catalog count is provisional until the count-verified query succeeds.
