@@ -105,6 +105,46 @@ class FittingTests(unittest.TestCase):
         self.assertEqual(pipeline.fit_candidates(self.image, [], rows), [])
         self.assertEqual(rows, [])
 
+    def test_default_and_reduced_budgets_preserve_easy_fit(self):
+        control = psf_fit.moffat_psf(self.image, 15., 15.)
+        self.assertIsNotNone(control)
+        for budget in (10000, 1000, 500, 250):
+            with self.subTest(budget=budget):
+                info = {}
+                result = psf_fit.moffat_psf(self.image, 15., 15.,
+                                            diagnostics=info, max_nfev=budget)
+                np.testing.assert_array_equal(control, result)
+                self.assertEqual(info["status"], "converged")
+                self.assertLessEqual(info["nfev"], budget)
+
+    def test_too_small_budget_records_failure(self):
+        rows = []
+        result = pipeline.fit_candidates(self.image, [(15., 15.)], rows,
+                                         max_nfev=1)
+        self.assertEqual(result, [])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "RuntimeError")
+        self.assertIn("maximum number of function evaluations", rows[0]["message"])
+        self.assertNotIn("nfev", rows[0])
+
+    def test_budget_forwarded_with_and_without_diagnostics(self):
+        for diagnostics in (None, []):
+            with self.subTest(diagnostics=diagnostics):
+                with patch("psf_fit.optimize.curve_fit",
+                           wraps=psf_fit.optimize.curve_fit) as solver:
+                    pipeline.fit_candidates(self.image, [(15., 15.)],
+                                            diagnostics, max_nfev=500)
+                    self.assertEqual(solver.call_args.kwargs["maxfev"], 500)
+        with patch("psf_fit.optimize.curve_fit",
+                   wraps=psf_fit.optimize.curve_fit) as solver:
+            pipeline.fit_candidates(self.image, [(15., 15.)])
+            self.assertEqual(solver.call_args.kwargs["maxfev"], 10000)
+
+    def test_invalid_fit_budgets(self):
+        for budget in (0, -1, 1.5, True, None):
+            with self.subTest(budget=budget), self.assertRaises(ValueError):
+                psf_fit.moffat_psf(self.image, 15., 15., max_nfev=budget)
+
 
 if __name__ == "__main__":
     unittest.main()
