@@ -5,9 +5,12 @@ import matplotlib.pyplot as plt
 
 import util, kernel, psf_fit, gradient_median as gm
 
-image, header = gm.gradient_median("ref/ref.fits")
+# Keep the source image consistent across detection and the diagnostic overlay.
+FITS_FILE = "ref/ref.fits"
 
-#image, header = util.get_first_img("ref/ref.fits")
+image, header = gm.gradient_median(FITS_FILE)
+
+#image, header = util.get_first_img(FITS_FILE)
 
 thetas = np.linspace(0, 2*np.pi, 18)
 responses = [ndimage.convolve(image, kernel.twoD_gabor(theta=t), mode='reflect')
@@ -152,17 +155,16 @@ for r in sort_results:
 
 print(f"# of stars detected: {len(merged)}")
 
-import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
 
 # Plot image
 fig, ax = plt.subplots(figsize=(10, 10))
 
-image, _ = util.get_first_img("your_image.fits")
-vmin, vmax = np.percentile(image, [95, 99.7])
+display_image, _ = util.get_first_img(FITS_FILE)
+vmin, vmax = np.percentile(display_image, [95, 99.7])
 
 ax.imshow(
-    image,
+    display_image,
     cmap="gray",
     origin="lower",
     vmin=vmin,
