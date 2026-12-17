@@ -273,3 +273,98 @@ python expected_stars.py --limits diagnostics/pr5_limits/limits.json --output di
 The reported expected and retrieved row counts must match. The initial
 uncut reference query returned exactly 50000 rows despite TOP 50001;
 its catalog count is provisional until the count-verified query succeeds.
+
+## Saved-catalog SDA–Gaia crossmatching (PR #6)
+
+Compare the independent Gabor and FFT candidate lists, their intersection,
+the fitted list, and the final deduplicated list against the **count-verified**
+Gaia footprint from PR #5. This analysis uses zero-based (x, y) pixel
+coordinates. It makes no changes to detection, fitting, or calibration.
+
+Each stage is matched independently against **all** sources in the
+retrieved Gaia footprint (including fainter and color-ineligible sources).
+A sparse assignment maximizes the number of one-to-one associations, then
+minimizes total Euclidean separation, subject to an inclusive radius.
+There is no many-to-one reuse or greedy assignment. Equally optimal or
+ambiguous matches do not establish the physical counterpart.
+
+The initial radius is 2 pixels; the default sensitivity sweep is 0.5,
+1, 1.5, 2 and 3 px. Change these with `--radius` and `--radii`; the primary
+radius is always included in the sweep. The comparison clips both sides
+to the same footprint using the larger recorded edge margin, or a
+larger explicit `--edge-margin`. Sources whose fitted centroids leave
+that common footprint are excluded and counted.
+
+### Replay existing catalogs without rerunning the detector
+
+```sh
+python -m unittest discover -s tests -v
+python crossmatch.py --detections diagnostics/pr4_500 --gaia diagnostics/pr5_expected_verified --limits diagnostics/pr5_limits/limits.json --allow-legacy-detections --output diagnostics/pr6_baseline
+python crossmatch.py --detections diagnostics/pr3_edge8 --gaia diagnostics/pr5_expected_verified --limits diagnostics/pr5_limits/limits.json --allow-legacy-detections --output diagnostics/pr6_edge8
+```
+
+Use the actual locations of the saved runs; use a new output directory
+for every analysis. The legacy flag explicitly assumes the detection
+catalog was produced from the same FITS image at the recorded path,
+since old detection run.json files did not include a FITS fingerprint.
+The script checks the Gaia query count, magnitude limits, catalog
+row counts, source IDs and footprint, and cross-checks the Gaia and
+calibration fingerprints. It cannot establish historical detector
+image identity from its path alone.
+
+### Provenance-verified reference rerun
+
+New detect.py runs record the FITS SHA-256 and image shape without
+changing the detector or including hashing in computational timing.
+For a stronger scientific comparison, rerun the known-equivalent
+500-evaluation configuration and crossmatch without the legacy flag:
+
+```sh
+python detect.py --no-show --fit-max-nfev 500 --output diagnostics/pr6_detection
+python crossmatch.py --detections diagnostics/pr6_detection --gaia diagnostics/pr5_expected_verified --limits diagnostics/pr5_limits/limits.json --output diagnostics/pr6_verified
+```
+
+Expect 4072 Gabor, 4415 FFT, 1746 matched, 1743 fitted, and 1334 final
+detections on the original reference image, with the same ordered
+catalogs as PR #4. No detector threshold or default budget changed.
+
+### Outputs and interpretation
+
+- `stage_summary.csv` and `radius_sweep.csv`: association counts, eligible
+  bright-reference recovery counts, candidate ambiguity, separation
+  percentiles and signed median x/y offsets.
+- `crossmatch.json`: input catalog hashes, image provenance, common
+  footprint, radius settings, magnitude limits and stage summaries.
+- Each stage subdirectory contains `matches.csv`, `unmatched_detections.csv`,
+  `unmatched_gaia.csv`, and `recovery_by_magnitude.csv` in one-magnitude
+  bins up to the selected bright-reference limit. Gaia source IDs remain
+  integer strings; detection indices are original zero-based CSV row indices.
+
+Association fraction = matched detections / all in-footprint detections.
+Bright catalog recovery = matched eligible sources at or above the
+brightness threshold (V <= limit) / all eligible bright Gaia sources.
+A detection associated with a fainter or color-ineligible Gaia source is
+reported separately, not counted as a recovered bright reference. The
+assignment is recomputed at each radius. Recovery is additionally
+reported at the brighter/fainter conditional limiting-magnitude bounds
+using the same assignments. Undefined fractions for empty denominators
+are blank/null, not zero.
+
+Observed reference replay at 2 px (historical FITS identity assumed):
+
+| Stage | Detections | Gaia associations | Bright-source associations | Bright denominator |
+|---|---:|---:|---:|---:|
+| Gabor | 4072 | 1370 | 1312 | 4224 |
+| FFT | 4415 | 3408 | 3178 | 4224 |
+| Matched | 1746 | 1264 | 1236 | 4224 |
+| Fitted | 1743 | 1268 | 1240 | 4224 |
+| Final | 1334 | 1236 | 1215 | 4224 |
+
+This is **not ground-truth completeness or purity**. Catalog incompleteness,
+proper motions/epoch differences, chance and ambiguous associations,
+blending, saturation, spatial noise and the provisional magnitude model
+all affect the association metrics. In particular, the median signed
+offset is diagnostic only: no shifts are fitted or applied here.
+Injection/recovery, a chance-match control, WCS/epoch validation and
+additional fields are later steps. Do not choose a match radius solely
+to maximize the association fraction.
