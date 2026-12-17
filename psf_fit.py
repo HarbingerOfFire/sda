@@ -2,6 +2,8 @@ import numpy as np
 from scipy import optimize
 import kernel
 
+DEFAULT_FIT_MAX_NFEV = 10000
+
 def guassian_psf(img: np.ndarray, x0, y0):
     halfwidth=7
 
@@ -34,12 +36,17 @@ def guassian_psf(img: np.ndarray, x0, y0):
     amp, xo, yo, sigx, sigy, theta, offset = popt
     return x1+xo, y1+yo, amp, sigx, sigy, theta, offset
 
-def moffat_psf(img: np.ndarray, x0, y0, *, diagnostics=None):
+def moffat_psf(img: np.ndarray, x0, y0, *, diagnostics=None,
+               max_nfev=DEFAULT_FIT_MAX_NFEV):
     """Return the original fit tuple or None; optionally populate diagnostics.
 
     SciPy status reports numerical termination, not physical fit quality.
     Failure evaluations are unavailable when curve_fit raises an exception.
+    max_nfev caps solver-reported function evaluations, not wall-clock time.
     """
+    if (not isinstance(max_nfev, (int, np.integer))
+            or isinstance(max_nfev, (bool, np.bool_)) or max_nfev < 1):
+        raise ValueError("max_nfev must be a positive integer")
     halfwidth = 7
 
     x0i, y0i = int(round(x0)), int(round(y0))
@@ -115,7 +122,7 @@ def moffat_psf(img: np.ndarray, x0, y0, *, diagnostics=None):
             cutout.ravel(),
             p0=p0,
             bounds=(lower, upper),
-            maxfev=10000,
+            maxfev=max_nfev,
             full_output=diagnostics is not None
         )
     except (RuntimeError, ValueError) as exc:
