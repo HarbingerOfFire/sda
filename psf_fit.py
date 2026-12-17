@@ -34,7 +34,12 @@ def guassian_psf(img: np.ndarray, x0, y0):
     amp, xo, yo, sigx, sigy, theta, offset = popt
     return x1+xo, y1+yo, amp, sigx, sigy, theta, offset
 
-def moffat_psf(img: np.ndarray, x0, y0):
+def moffat_psf(img: np.ndarray, x0, y0, *, diagnostics=None):
+    """Return the original fit tuple or None; optionally populate diagnostics.
+
+    SciPy status reports numerical termination, not physical fit quality.
+    Failure evaluations are unavailable when curve_fit raises an exception.
+    """
     halfwidth = 7
 
     x0i, y0i = int(round(x0)), int(round(y0))
@@ -48,6 +53,8 @@ def moffat_psf(img: np.ndarray, x0, y0):
     cutout = img[y1:y2, x1:x2]
 
     if cutout.size == 0:
+        if diagnostics is not None:
+            diagnostics.update(status="empty_cutout", message="Empty fit cutout")
         return None
 
     # Coordinate grid
@@ -102,16 +109,26 @@ def moffat_psf(img: np.ndarray, x0, y0):
     )
 
     try:
-        popt, _ = optimize.curve_fit(
+        result = optimize.curve_fit(
             kernel.twoD_Moffat,
             (x, y),
             cutout.ravel(),
             p0=p0,
             bounds=(lower, upper),
-            maxfev=10000
+            maxfev=10000,
+            full_output=diagnostics is not None
         )
-    except (RuntimeError, ValueError):
+    except (RuntimeError, ValueError) as exc:
+        if diagnostics is not None:
+            diagnostics.update(status=type(exc).__name__, message=str(exc))
         return None
+
+    popt, covariance = result[:2]
+    if diagnostics is not None:
+        _, _, info, message, ier = result
+        diagnostics.update(status="converged", nfev=int(info["nfev"]),
+                           ier=int(ier), message=str(message),
+                           covariance_finite=bool(np.isfinite(covariance).all()))
 
     amp, xo, yo, alpha_x, alpha_y, beta, theta, offset = popt
 

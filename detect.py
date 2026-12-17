@@ -1,10 +1,12 @@
 """Run detection and export reproducible stage diagnostics."""
 import argparse
 import csv
+from collections import Counter
 import json
 from pathlib import Path
 from time import perf_counter
 import numpy as np
+import scipy
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
 import util
@@ -45,6 +47,8 @@ def main():
     parser.add_argument("--psf-beta", type=float, default=3.0)
     parser.add_argument("--psf-size", type=int, default=15)
     parser.add_argument("--match-radius", type=float, default=2.0)
+    parser.add_argument("--matching-method", choices=("kdtree", "brute-force"),
+                        default="kdtree")
     parser.add_argument("--edge-margin", type=int, default=0)
     parser.add_argument("--no-show", action="store_true")
     args = parser.parse_args()
@@ -72,8 +76,10 @@ def main():
                 args.psf_size, args.fft_threshold)
     gabor = exclude_boundary(gabor, image.shape, args.edge_margin)
     fft = exclude_boundary(fft, image.shape, args.edge_margin)
-    matched = timed("matching", match_candidates, gabor, fft, args.match_radius)
-    fitted = timed("fitting", fit_candidates, image, matched)
+    matched = timed("matching", match_candidates, gabor, fft,
+                    args.match_radius, args.matching_method)
+    fit_diagnostics = []
+    fitted = timed("fitting", fit_candidates, image, matched, fit_diagnostics)
     final = timed("deduplication", deduplicate, fitted)
     elapsed = perf_counter() - start
     counts = dict(gabor=len(gabor), fft=len(fft), matched=len(matched),
@@ -88,8 +94,24 @@ def main():
     fields = ["x","y","amplitude","alpha_x","alpha_y","beta","theta","offset"]
     write_csv(out/"fitted.csv", fields, fitted)
     write_csv(out/"final.csv", fields, final)
+    diagnostic_fields = ["candidate_index", "x", "y", "elapsed_seconds",
+                         "status", "nfev", "ier", "covariance_finite", "message"]
+    write_csv(out/"fit_diagnostics.csv", diagnostic_fields,
+              ([row.get(field) for field in diagnostic_fields]
+               for row in fit_diagnostics))
+    fit_seconds = [row["elapsed_seconds"] for row in fit_diagnostics]
+    fit_summary = dict(
+        attempted=len(fit_diagnostics),
+        statuses=dict(Counter(row["status"] for row in fit_diagnostics)),
+        median_seconds=float(np.median(fit_seconds)) if fit_seconds else None,
+        p95_seconds=float(np.percentile(fit_seconds, 95)) if fit_seconds else None,
+        max_seconds=max(fit_seconds) if fit_seconds else None,
+        nonfinite_covariances=sum(row.get("covariance_finite") is False
+                                  for row in fit_diagnostics),
+    )
     (out/"run.json").write_text(json.dumps(dict(config=vars(args), counts=counts,
-        stage_seconds=times, compute_seconds=elapsed), indent=2))
+        stage_seconds=times, compute_seconds=elapsed, fit_summary=fit_summary,
+        versions=dict(numpy=np.__version__, scipy=scipy.__version__)), indent=2))
     raw, _ = util.get_first_img(args.input)
     for name, points in (("gabor",gabor),("fft",fft),("matched",matched)):
         plt.close(overlay(raw, points, name+" candidates: "+str(len(points)),

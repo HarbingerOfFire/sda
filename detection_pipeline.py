@@ -1,7 +1,9 @@
 """Independent detection stages; coordinates are (y, x) until PSF fitting."""
+from time import perf_counter
 import numpy as np
 from scipy import ndimage
 from scipy.signal import fftconvolve
+from scipy.spatial import cKDTree
 import kernel
 import psf_fit
 
@@ -98,30 +100,70 @@ def detect_fft(image, psf_fwhm=3.0, psf_beta=3.0, psf_size=15, threshold=3.0):
     )
     return fft_centroids
 
-def match_candidates(rough_centroids, fft_centroids, match_radius=2.0):
-    matched_centroids = []
-    
+def _brute_force_match(rough_centroids, fft_centroids, match_radius):
+    """Original radius test retained as the regression/benchmark oracle."""
+    matched = []
     for gy, gx in rough_centroids:
-    
         for fy, fx in fft_centroids:
-    
-            distance = np.hypot(
-                gx - fx,
-                gy - fy
-            )
-    
-            if distance <= match_radius:
-                matched_centroids.append((gy, gx))
+            if np.hypot(gx - fx, gy - fy) <= match_radius:
+                matched.append((gy, gx))
                 break
-    return matched_centroids
+    return matched
 
-def fit_candidates(image, matched_centroids):
+
+def match_candidates(rough_centroids, fft_centroids, match_radius=2.0,
+                     method="kdtree"):
+    """Keep each Gabor centroid with at least one FFT neighbor in radius.
+
+    Preserve input order, duplicate Gabor entries, and many-to-one matches.
+    Use a slightly expanded Chebyshev bounding box for the tree search,
+    then apply the original inclusive Euclidean test to its candidates.
+    """
+    if method not in ("kdtree", "brute-force"):
+        raise ValueError(f"Unknown matching method: {method}")
+    if method == "brute-force" or not np.isfinite(match_radius):
+        return _brute_force_match(rough_centroids, fft_centroids, match_radius)
+    if match_radius < 0:
+        return []
+
+    gabor = np.asarray(rough_centroids, dtype=float).reshape(-1, 2)
+    fft = np.asarray(fft_centroids, dtype=float).reshape(-1, 2)
+    # For a finite radius, non-finite distances cannot pass the old test.
+    gabor = gabor[np.isfinite(gabor).all(axis=1)]
+    fft = fft[np.isfinite(fft).all(axis=1)]
+    if len(gabor) == 0 or len(fft) == 0:
+        return []
+    tree = cKDTree(fft)
+    search_radius = np.nextafter(float(match_radius), np.inf)
+    neighbors = tree.query_ball_point(gabor, search_radius, p=np.inf)
+
+    matched = []
+    for (gy, gx), indices in zip(gabor, neighbors):
+        if not indices:
+            continue
+        points = fft[indices]
+        if np.any(np.hypot(gx - points[:, 1], gy - points[:, 0]) <= match_radius):
+            matched.append((gy, gx))
+    return matched
+
+
+def fit_candidates(image, matched_centroids, diagnostics=None):
+    """Fit in original order; optionally collect one diagnostic per attempt."""
     fit_results = []
-    for (y,x) in matched_centroids:
-        res = psf_fit.moffat_psf(image, x, y)
+    for i, (y, x) in enumerate(matched_centroids):
+        if diagnostics is None:
+            res = psf_fit.moffat_psf(image, x, y)
+        else:
+            info = {}
+            start = perf_counter()
+            res = psf_fit.moffat_psf(image, x, y, diagnostics=info)
+            diagnostics.append(dict(candidate_index=i, x=x, y=y,
+                                    elapsed_seconds=perf_counter() - start,
+                                    **info))
         if res is not None:
             fit_results.append(res)
     return fit_results
+
 
 def deduplicate(fit_results):
     merged = []
