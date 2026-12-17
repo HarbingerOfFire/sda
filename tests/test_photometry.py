@@ -7,7 +7,8 @@ import unittest
 
 import numpy as np
 
-from expected_stars import eligible_v, inside_image
+from expected_stars import (build_queries, eligible_v, g_query_limit,
+                            inside_image, validate_query_count)
 from photometry import (FLUX_BASIS, catalog_count, exposure_seconds,
                         gaia_to_johnson_v, instrumental_magnitude,
                         legacy_calibration, limiting_magnitude,
@@ -108,6 +109,31 @@ class PhotometryTests(unittest.TestCase):
 
 
 class CatalogTests(unittest.TestCase):
+    def test_g_query_depth_covers_all_eligible_colors(self):
+        color = np.linspace(0., 3., 10001)
+        self.assertTrue(np.all(gaia_to_johnson_v(0., color) > 0.))
+        self.assertAlmostEqual(g_query_limit(17.8, .02, 0.), 17.82)
+        self.assertAlmostEqual(g_query_limit(17.8, .02), 18.82)
+        with self.assertRaises(ValueError):
+            g_query_limit(17.8, .02, -1)
+
+    def test_count_and_data_queries_have_identical_predicates(self):
+        count, rows = build_queries(359.6, 61.2, .4, 18.8200000001, 50000)
+        self.assertIn("SELECT COUNT(*)", count)
+        self.assertIn("SELECT TOP 50001", rows)
+        self.assertEqual(count.split("FROM", 1)[1], rows.split("FROM", 1)[1])
+        self.assertIn("phot_g_mean_mag <= 18.820000001", rows)
+
+    def test_silent_archive_cap_rejected(self):
+        validate_query_count(12000, 12000, 50000)
+        validate_query_count(50000, 50000, 50000)
+        with self.assertRaisesRegex(RuntimeError, "Incomplete Gaia result"):
+            validate_query_count(55000, 50000, 100000)
+        with self.assertRaisesRegex(RuntimeError, "exceeds safety limit"):
+            validate_query_count(50001, None, 50000)
+        with self.assertRaisesRegex(RuntimeError, "Incomplete Gaia result"):
+            validate_query_count(12000, 11999, 50000)
+
     def test_shared_color_domain(self):
         v, color, finite, eligible = eligible_v(
             [15., 15., 15., 15., 15.], [16., 18., np.nan, 14., 15.], [15., 15., 15., 15., 15.])
