@@ -113,3 +113,54 @@ The existing `run.json` records the matching method and NumPy/SciPy
 versions, and adds a fit summary with status counts, median, 95th-percentile
 and maximum attempt duration, and count of returned nonfinite covariances.
 Existing star catalogs and overlay formats are unchanged.
+
+## PSF evaluation-budget experiment
+
+The PR #3 diagnostics for the reference field showed three baseline fits at
+input y=3 pixels reaching the solver evaluation limit. They consumed about
+8.30 seconds (41.8% of summed per-attempt fitting time); the largest
+successful solver-reported `nfev` was 232. Edge margin 8 excluded these
+failures, but also changed the set of detections. These observations motivate
+a controlled budget experiment, not a new default or a scientific edge mask.
+
+The new `--fit-max-nfev` flag sets the bounded Moffat solver's per-candidate
+evaluation limit. Its default remains 10000; other solver settings, candidate
+thresholds, edge margin, fitted tuple and deduplication remain unchanged.
+The evaluation limit is not a wall-clock timeout. A lower budget may prevent
+legitimate sources from converging.
+
+Run from the repository root:
+
+```sh
+python -m unittest discover -s tests -v
+python detect.py --no-show --fit-max-nfev 10000 --output diagnostics/pr4_10000
+python detect.py --no-show --fit-max-nfev 1000 --output diagnostics/pr4_1000
+python detect.py --no-show --fit-max-nfev 500 --output diagnostics/pr4_500
+python detect.py --no-show --fit-max-nfev 250 --output diagnostics/pr4_250
+python compare_fit_budgets.py diagnostics/pr4_10000 diagnostics/pr4_1000 diagnostics/pr4_500 diagnostics/pr4_250
+```
+
+Use the same FITS input, software versions and configuration except the
+budget and output directory. First compare the new 10000 control against
+the saved PR #3 baseline if available:
+
+```sh
+python compare_fit_budgets.py diagnostics/pr3_baseline diagnostics/pr4_10000
+```
+
+The baseline reference counts remain 4072 Gabor, 4415 FFT, 1746 matched,
+1743 fitted and 1334 final. The comparator requires identical ordered CSV
+rows and successful-candidate indices, and checks fit status, termination
+and covariance flags; it also reports fit time, total compute time,
+failed-fit duration and maximum successful `nfev`. It exits nonzero if
+differences are found, even when catalog counts agree. Old PR #3 runs did
+not record the budget; their limit is treated as 10000. The new budget is
+recorded in the `run.json` configuration. Fit summary fields additionally
+report failed-attempt duration and maximum successful `nfev`.
+
+After comparing the baseline runs, repeat a promising budget over the
+edge-margin-8 configuration (with its own 10000 control) and additional
+images before considering any default change. Repeat timings when needed;
+single-run timing differences are not controlled performance estimates.
+Finite covariances and numerical termination are not scientific accuracy
+or completeness measurements.
