@@ -38,3 +38,18 @@ Run commands separately; these are scripts with hardcoded settings, not a unifie
 - Synthetic Gaia field reconstruction uses a simplified PSF model and requires assumptions about catalog depth, photometric transformation and noise. Do not treat it as independent proof of observed detectable-star counts.
 
 The repository is a research prototype, not a validated astronomical survey pipeline.
+
+## Modular detection diagnostics
+
+Run from the repository root:
+
+```sh
+python detect.py --no-show --output diagnostics/baseline
+python detect.py --no-show --edge-margin 8 --output diagnostics/edge8
+```
+
+Default thresholds and matching/fitting order are preserved. The edge margin filters both candidate lists before matching; zero disables this experiment. It does not guarantee that fitted centroids remain inside the margin. Use distinct output directories to avoid overwriting runs.
+
+Each run writes Gabor, FFT, matched, fitted and final CSV catalogs (zero-based x/y pixel coordinates), four overlays, and run.json containing configuration, counts and computational stage timings. Fitted amplitudes refer to the preprocessed image, not calibrated photometry. Computational runtime excludes CSV/plot generation and interactive viewing.
+
+Reference regression counts from the prior execution: Gabor 4072, FFT 4415, matched 1746, final 1334. These are provisional counts for the same input and environment, not ground truth. Compare the default run first; only then compare edge-margin experiments. No photometric calibration changes are included.
