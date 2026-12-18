@@ -1,5 +1,7 @@
 # Star Detection Algorithm (SDA)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25373095.svg)](https://doi.org/10.5281/zenodo.25373095)
+
 SDA is an experimental Python library for stellar detection and raw-image
 PSF photometry. It independently computes Gabor and FFT candidates, then
 uses the validated FFT gate-1 selection and circular Moffat raw-image fits
@@ -7,7 +9,13 @@ with a conditional aperture-flux SNR threshold of 3.
 
 ## Install
 
-Python 3.10 or newer. From a local repository checkout:
+Python 3.10 or newer. Install the published stable wheel directly:
+
+```sh
+python -m pip install https://github.com/HarbingerOfFire/sda/releases/download/2026.12.18.stable/pmd_sda-2026.12.18-py3-none-any.whl
+```
+
+From a local repository checkout:
 
 ```sh
 python -m pip install .
@@ -15,7 +23,7 @@ python -m pip install ".[fits]"     # optional FITS support
 ```
 
 The distribution is `pmd-sda` (version 2026.12.18), imported as `sda`.
-The intended first stable Git release tag is `2026.12.18.stable`.
+The first [stable Git release](https://github.com/HarbingerOfFire/sda/releases/tag/2026.12.18.stable) is `2026.12.18.stable` (December 18, 2026).
 It is not published to a public package registry. NumPy and SciPy are the
 only required runtime dependencies; Astropy is optional. The wheel contains
 only the `sda` package and distribution metadata, not reference data or research workflows.
@@ -37,7 +45,7 @@ print(sda.__release_tag__)  # 2026.12.18.stable
 print(sda.__version__)      # 2026.12.18
 ```
 
-Once the tag is published, pin an installation to that exact release:
+Pin an installation to that exact release:
 
 ```sh
 python -m pip install "pmd-sda @ git+https://github.com/HarbingerOfFire/sda.git@2026.12.18.stable"
@@ -56,7 +64,9 @@ respective rights and terms.
 presentations or theses.** Include the exact release tag or commit used,
 and use the repository's [citation metadata](CITATION.cff). This is a
 scholarly attribution request, not an additional legal restriction on the
-MIT license. A software-paper citation may be added when published.
+MIT license. The permanent software archive for `2026.12.18.stable` is
+[Zenodo DOI 10.5281/zenodo.25373095](https://doi.org/10.5281/zenodo.25373095). Please cite this version-specific software DOI when using
+this release. A software-paper citation may be added when published.
 
 ```bibtex
 @software{syfrett_sda_2026,
@@ -64,7 +74,8 @@ MIT license. A software-paper citation may be added when published.
   title   = {Star Detection Algorithm (SDA)},
   year    = {2026},
   version = {2026.12.18.stable},
-  url     = {https://github.com/HarbingerOfFire/sda}
+  doi     = {10.5281/zenodo.25373095},
+  url     = {https://doi.org/10.5281/zenodo.25373095}
 }
 ```
 
