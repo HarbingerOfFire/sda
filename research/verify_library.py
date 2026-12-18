@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sda import DetectionConfig, PhotometricCalibration, detect_fits, __version__
+from sda import DetectionConfig, PhotometricCalibration, detect_fits, __version__, __release_tag__
 from sda.photometry import FLUX_BASIS
 from research.photometry import image_sha256
 from research.injection_recovery import compare_rows
@@ -82,7 +82,8 @@ def main(argv=None):
         a.output.mkdir(parents=True,exist_ok=False)
         catalog=r.to_rows()
         if catalog:write_csv(a.output/"stars.csv",list(catalog[0]),catalog)
-        report=dict(verified=True,package_version=__version__,image_sha256=image_sha256(a.input),
+        report=dict(verified=True,package_version=__version__,release_tag=__release_tag__,
+                    image_sha256=image_sha256(a.input),
                     config=asdict(cfg),calibration=asdict(calibration),counts=counts,
                     total_model_stellar_counts=float(stellar.sum()),
                     selected_stellar_counts=float(selected.sum()),

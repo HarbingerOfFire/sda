@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use SDA in academic research, please cite the version of the software used."
+type: software
+title: "Star Detection Algorithm (SDA)"
+authors:
+  - given-names: Malachi
+    family-names: Syfrett
+version: "2026.12.18.stable"
+date-released: "2026-12-18"
+license: MIT
+repository-code: "https://github.com/HarbingerOfFire/sda"
+url: "https://github.com/HarbingerOfFire/sda"
