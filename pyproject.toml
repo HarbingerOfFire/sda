@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,9 @@ name = "pmd-sda"
 dynamic = ["version"]
 description = "Experimental stellar detection and raw-image PSF photometry"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Malachi Syfrett"}]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.23", "scipy>=1.9"]
 
@@ -16,6 +19,7 @@ research = ["astropy>=5", "matplotlib", "astroquery", "photutils", "pandas"]
 
 [project.urls]
 Repository = "https://github.com/HarbingerOfFire/sda"
+Citation = "https://github.com/HarbingerOfFire/sda/blob/main/CITATION.cff"
 
 [tool.setuptools]
 packages = ["sda"]

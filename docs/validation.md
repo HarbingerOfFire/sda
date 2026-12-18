@@ -1,4 +1,4 @@
-# SDA 0.1.0 experimental validation record
+# SDA experimental validation record
 
 The December 2026 reference-field experiments establish a reproducible
 single-image baseline, not a general-purpose survey accuracy claim. The
@@ -87,6 +87,9 @@ specific controls. Do not claim zero real-image contamination.
 - The selected configuration is provisional for this reference field.
   Independent astronomical field validation, empirical uncertainty coverage,
   and publication figures remain the appropriate scientific next steps.
-- PR12 is an installable refactor and final configuration selection, not
-  a new empirical result. The owner must run the same-image library
-  regression before asserting that the installed API reproduces PR11.
+- PR12 and PR13 are installable-library refactors and final configuration
+  selection, not new empirical experiments. The owner ran the PR13
+  regression (111 unit tests passed, including the real FITS wrapper);
+  the selected catalog and regression JSON were byte-identical to PR12,
+  with 3,303 selected models. The proposed 2026.12.18.stable release
+  changes release metadata and licensing, not the numerical pipeline.

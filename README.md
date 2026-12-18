@@ -14,10 +14,59 @@ python -m pip install .
 python -m pip install ".[fits]"     # optional FITS support
 ```
 
-The distribution is `pmd-sda` (version 0.1.0), imported as `sda`.
+The distribution is `pmd-sda` (version 2026.12.18), imported as `sda`.
+The intended first stable Git release tag is `2026.12.18.stable`.
 It is not published to a public package registry. NumPy and SciPy are the
 only required runtime dependencies; Astropy is optional. The wheel contains
-only the `sda` package, not reference data or research workflows.
+only the `sda` package and distribution metadata, not reference data or research workflows.
+
+## Versioning
+
+SDA uses calendar release tags in the form `YYYY.MM.DD.<channel>`, based
+on the actual release date in the maintainer's local time zone.
+For example, the stable tag `2026.12.18.stable` maps to Python distribution
+version `2026.12.18`. The stable suffix is omitted in package metadata
+because it is not a PEP 440 version suffix; Git tags retain the full date
+and channel. For example, a future January 9 release has tag
+`2027.01.09.stable` and normalized package version `2027.1.9`.
+
+```python
+import sda
+
+print(sda.__release_tag__)  # 2026.12.18.stable
+print(sda.__version__)      # 2026.12.18
+```
+
+Once the tag is published, pin an installation to that exact release:
+
+```sh
+python -m pip install "pmd-sda @ git+https://github.com/HarbingerOfFire/sda.git@2026.12.18.stable"
+```
+
+## License and academic citation
+
+SDA source code and associated software documentation are available under the
+[MIT License](LICENSE). Use, modification and redistribution, including
+commercial use, are permitted subject to the license's notice-retention
+condition. The license does not grant additional rights to observational
+FITS files, reference catalogs or third-party data; those retain their
+respective rights and terms.
+
+**Please cite SDA whenever it contributes to academic research, publications,
+presentations or theses.** Include the exact release tag or commit used,
+and use the repository's [citation metadata](CITATION.cff). This is a
+scholarly attribution request, not an additional legal restriction on the
+MIT license. A software-paper citation may be added when published.
+
+```bibtex
+@software{syfrett_sda_2026,
+  author  = {Syfrett, Malachi},
+  title   = {Star Detection Algorithm (SDA)},
+  year    = {2026},
+  version = {2026.12.18.stable},
+  url     = {https://github.com/HarbingerOfFire/sda}
+}
+```
 
 ## Detect stars
 
@@ -80,7 +129,7 @@ Install the research extra and run from the repository root:
 ```sh
 python -m pip install ".[research]"
 python -m unittest discover -s tests -v
-python -m research.verify_library --input ref/ref.fits --detections diagnostics/pr6_detection --calibration diagnostics/pr5_calibration/calibration.json --pr10 diagnostics/pr10_raw --pr11 diagnostics/pr11_injection --output diagnostics/pr13_library
+python -m research.verify_library --input ref/ref.fits --detections diagnostics/pr6_detection --calibration diagnostics/pr5_calibration/calibration.json --pr10 diagnostics/pr10_raw --pr11 diagnostics/pr11_injection --output diagnostics/release_2026_12_18
 ```
 
 The regression verifies source fingerprints, ordered candidates and
@@ -107,4 +156,5 @@ scientific results and limitations.
 This is a reproducible single-field research baseline, not a validated
 survey pipeline. Crowding, unavailable gain/saturation, conditional
 uncertainty coverage, and independent-field generalization remain
-limitations. No release license or registry publication is established.
+limitations. A public package-registry release and scientific manuscript are
+not yet established.
