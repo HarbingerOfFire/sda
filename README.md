@@ -2,6 +2,145 @@
 
 Research prototype for detecting stellar candidates from FITS imagery using independent **Gabor-response** and **FFT-domain PSF matched-filter** approaches, followed by candidate agreement and Moffat PSF fitting.
 
+## Installable Python library (PR12)
+
+SDA now exposes an offline Python API. Install from a local checkout using
+Python 3.10 or newer:
+
+```sh
+python -m pip install .
+```
+
+For FITS support (Astropy is optional), use:
+
+```sh
+python -m pip install ".[fits]"
+```
+
+For the historical research scripts, install `".[research]"` or the existing
+`requirements.txt`. The distribution name is **pmd-sda**, import name
+**sda**, and the proposed initial version is **0.1.0**. This builds a normal
+wheel; no public package registry release or licensing claim is made by
+this PR. The original FITS files, Gaia catalogs, diagnostics, tests and
+research scripts are not bundled in the wheel.
+
+### Basic API
+
+```python
+from sda import detect_stars
+
+# image is a finite 2D NumPy array of integrated image counts.
+result = detect_stars(image)
+
+print(len(result.stars))
+print(result.positions)  # N x 2, zero-based x (column), y (row)
+for star in result.stars:
+    print(star.x, star.y, star.fwhm_px, star.aperture_flux_counts)
+
+model_image = result.reconstruct()
+stellar_only = result.reconstruct(include_background=False)
+catalog = result.to_rows()  # plain dictionaries, suitable for a DataFrame
+```
+
+For FITS files:
+
+```python
+from sda import detect_fits
+
+result = detect_fits("ref/ref.fits")
+# Optionally select an HDU: detect_fits("image.fits", hdu="SCI")
+```
+
+SDA defaults to the first 2D image HDU, validates integrated-count units
+where documented, and uses a positive saturation header level if available.
+Exposure metadata is optional. No catalog lookup, file exports, plots or
+network access happen during detection. Missing calibration is **not** a
+reason to reject an otherwise significant flux detection.
+
+### Configuration and calibrated photometry
+
+```python
+from sda import DetectionConfig, PhotometricCalibration, detect_fits
+
+# Reference-field settings measured in PR5/PR11; these are not generic
+# calibration constants for other images.
+config = DetectionConfig(background_sigma=13.423392411674794)
+calibration = PhotometricCalibration(
+    exposure_seconds=30.0,
+    zero_point=20.818984791870342,
+    zero_point_random_error_mag=0.0024449013327880664,
+    aperture_radius_pixels=4.0,
+)
+result = detect_fits("ref/ref.fits", config=config, calibration=calibration)
+for star in result.stars:
+    print(star.v_model, star.v_error_conditional, star.conditional_snr)
+```
+
+- Default selection: the validated FFT-only candidate pipeline, original
+  legacy fits/deduplication, 1-pixel centroid gate, independent raw-image
+  circular Moffat fits, and conditional aperture-flux SNR >= 3. The
+  independent Gabor and FFT proposals remain available as
+  `result.gabor_candidates` and `result.fft_candidates` and Gabor support is
+  recorded per raw star; Gabor agreement is not a mandatory gate.
+- `result.stars` contains quality-selected `Star` records; `result.models`
+  contains every numerically accepted raw model, including low-significance
+  or incomplete-aperture cases. `result.fit_attempts` includes rejected
+  proposals (with status and diagnostic metadata); `result.proposals`
+  preserves candidate lineage. All catalog positions are zero-based.
+- `DetectionConfig(minimum_snr=None)` exposes all numerical models as
+  stars. `result.to_rows(include_all=True)` and
+  `result.reconstruct(include_all=True)` intentionally use every numerical
+  model rather than the quality-selected subset.
+- Unless explicitly set, noise sigma is estimated via MAD of the
+  unmasked original-image background residual. The archived reference
+  experiment used the explicitly supplied PR5 sigma. Detection accepts only
+  finite, real, 2D numeric arrays; it does not silently mask NaNs, debias
+  rate-valued images, or mutate input data. A degenerate estimated noise
+  level with candidates requires an explicit positive sigma.
+- An exposure alone provides rate measurements; a zero point, its random
+  uncertainty and matching aperture are needed for V magnitudes. Without
+  calibration, magnitude fields are `None`. Flux uncertainty is conditional
+  on the background-only covariance, not a complete detector noise model.
+  Reconstruction sums the finite raw-image PSFs and optionally adds sky once;
+  it does not add local fitting offsets or perform joint deblending.
+
+### Reproduce the archived reference result
+
+With PR6, PR10, PR11 diagnostics and original reference FITS files available:
+
+```sh
+python -m unittest discover -s tests -v
+python verify_library.py --input ref/ref.fits --detections diagnostics/pr6_detection --calibration diagnostics/pr5_calibration/calibration.json --pr10 diagnostics/pr10_raw --pr11 diagnostics/pr11_injection --output diagnostics/pr12_library
+```
+
+The owner regression checks source fingerprints, ordered Gabor/FFT positions,
+raw-fit attempts, raw-model parameters and photometry, PR11 quality flags,
+selected candidate IDs, and all-model rendered flux. Expected counts for
+this particular archived FITS: 4,072 Gabor proposals, 4,415 FFT proposals,
+3,997 gate-1 proposals, 3,498 numerical raw models, and **3,303 selected
+stars** (conditional SNR >= 3). An independent field is still needed
+before claiming universal detection performance.
+
+See [the validation record](docs/validation.md) for the experimental
+evidence and limits on publication claims.
+
+### Project layout
+
+- `sda/`: installable offline detector, PSF models, array preprocessing,
+  candidate lineage, conditional photometry and public API.
+- Root research commands: historical benchmark, photometric calibration,
+  Gaia, and validation workflows, kept at their prior paths for
+  reproducibility. The numerical algorithms live in the package; legacy
+  module imports are compatibility aliases, and historical PR11 validation
+  calls the same pipeline as the new public API.
+- `tests/`: legacy regression tests and package/API tests.
+- `ref/`, `test/`, `recon/`, `zp/`: existing research data and outputs,
+  excluded from the installable distribution.
+
+The following sections document the historical experimental workflow;
+`detect.py` remains the original intersection baseline for comparison,
+not the new API default.
+
 ## Workflow map
 
 | Task | Entry point | Input | Output |
