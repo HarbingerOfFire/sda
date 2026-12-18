@@ -720,3 +720,107 @@ before adopting the model. A lower residual RMS can reflect fitted noise,
 not necessarily true sources. An independent test field and/or controlled
 injection/recovery is essential before publication claims. No detector
 default or empirical completeness limit is changed.
+
+## PR11: Full-pipeline injection/recovery and quality-sensitivity audit
+
+This is an experimental validation command, **not a change to the detector or
+reconstruction defaults**. It reuses the verified PR5–PR10 reference data.
+Run it on the **original** FITS, not the reconstructed or residual image.
+
+```sh
+python -m unittest discover -s tests -v
+python injection_recovery.py --input ref/ref.fits --detections diagnostics/pr6_detection --gaia diagnostics/pr5_expected_verified --limits diagnostics/pr5_limits/limits.json --calibration diagnostics/pr5_calibration --crossmatch diagnostics/pr6_verified --pr8 diagnostics/pr8_full --pr9 diagnostics/pr9_full --pr10 diagnostics/pr10_raw --output diagnostics/pr11_injection
+```
+
+Use a fresh output directory. The full command reruns the original image
+and four altered images (both legacy intersection and FFT/gate-1/raw
+fitting), so expect several times the PR10 runtime plus the detector/refit
+time. No network query or additional FITS file is required. It first checks
+the PR5–PR10 input fingerprints and requires reproduction of the archived
+Gabor, FFT, original final, gate-1 and raw-fit identities/parameters. A
+baseline mismatch is a blocker, not an invitation to bypass verification.
+A completed run writes `injection_recovery.json` only after all trials and
+simulation controls finish. Partial trial CSVs are not a complete run.
+
+### Frozen experiment
+
+- Default 4 independent seeded batches of 72 stars (288 total). Six
+  input Johnson-V magnitudes 14.5, 15.5, 16.5, 17.0, 17.8, 18.3; each
+  magnitude has 3 stars per shape/crowding cell per trial. Subpixel positions
+  and widths are randomized. Isolated and near-neighbor strata are balanced:
+  isolated is at least 12 px from all original control positions;
+  near-neighbor is 4.5–8 px from an accepted original raw model, at least
+  4.1 px from every control position. All placements avoid known projected
+  Gaia positions within 3.5 px, edges and other injection stamps (52 px
+  Chebyshev separation). Failure to populate any cell aborts the experiment.
+  Undetected sources or catalog astrometric errors may still affect a placement.
+- Inject into a copy of original integrated counts before Sobel/median
+  preprocessing, with 11×11 midpoint pixel integration, 7×7 numerical
+  convergence comparison, ±25 px stamps and exact circular aperture weights.
+  Normalize to the same exposure and aperture-based calibrated zero point.
+  Circular controls have beta=3; elliptical stress profiles have axis
+  ratios 1.2–1.5, beta 2.3–4 and random angle. Both vary geometric mean FWHM
+  from 2.5–3.5 px. No fitter parameters or positions are supplied from truth.
+- Default **no additional source shot noise** because gain is not verified.
+  The actual reference image retains its observed background/noise;
+  if the gain is known, optionally specify `--gain ELECTRONS_PER_COUNT`
+  to Poisson-sample injected source counts. Known saturation levels veto
+  placements; absence of a header saturation level means unassessed.
+  The injected magnitude is the expected noiseless aperture magnitude
+  even in the optional Poisson arm.
+- Compare Gabor seeds, FFT seeds, original intersection after fitting and
+  deduplication, FFT gate-1, all numerical raw fits, and the raw fits satisfying
+  conditional flux SNR ≥3, ≥5 or ≥10. A raw fit must have a complete
+  aperture, finite positive flux/error and finite calibrated magnitude/error
+  to pass any SNR arm. Covariance is background-only and conditional;
+  positive numerical fits are not synonymous with reliable detections.
+- At a fixed inclusive 2-pixel radius, first perform maximum-cardinality
+  one-to-one association of the altered catalog to the unmodified control.
+  Existing detections cannot receive injection credit; only new detections
+  are matched one-to-one to injected truth. Raw SNR arms share the **same**
+  raw assignments; a baseline detection promoted across a threshold is
+  not a new detection. Report recovered/lost controls and new unattributed
+  detections, not a claim that unassociated real-sky detections are false.
+- Separately run two 384×384 truth-known 36-star Gaussian-noise simulations
+  and their matched noise-only controls. These supply an operational
+  unmatched-detection fraction at 2 px and noise-only detection counts
+  under the simplified model, **not astronomical contamination estimates**.
+- Report conditional Wilson 95% intervals for recovery fractions, compare
+  first half vs all trials at fixed magnitude and stage, and bootstrap
+  recovered-star median flux ratios, V residuals and positional errors at
+  2,000/4,000 draws. Finite sample and shared field correlations limit these
+  intervals. Root-find no limiting magnitude: use the measured binned
+  recovery and uncertainty; if the transition is undersampled, add trials
+  (same seed, `--trials 8`, fresh output) rather than tuning post hoc.
+
+### Outputs and owner review
+
+- `reference_quality_flags.csv`, `reference_quality_summary.csv`,
+  `reference_magnitude_recovery.csv`, `reference_radius_sweep.csv`,
+  `reference_chance_summary.csv`: original accepted model strength flags and
+  SNR-arm Gaia comparisons using the original common footprint and displaced
+  control; Gaia association/recovery are proxies, not truth.
+- `injection_truth.csv`, `injection_outcomes.csv`: all injected truth,
+  recovered/missed IDs at each stage, provenance, centroid residuals, flux
+  ratios/magnitude residuals and conditional flux error/pull where available.
+- `catalog_changes.csv`: paired counts, promotions, retained/lost and new
+  unmatched changes. `recovery_summary.csv`: pooled and magnitude-binned
+  recovery with Wilson intervals, split by crowding and shape, flux/position
+  metrics for recovered sources. `trial_convergence.csv` compares first half
+  against full sample (report the actual difference, not an automatic pass).
+- `photometry_bootstrap.csv`: conditional median intervals and convergence
+  for recovered raw-fit arms. `synthetic_controls.csv`: simulated truth and
+  noise-only counts. `injection_recovery.json`: complete run, fingerprints,
+  seed, configuration, versions, flags and quadrature check.
+
+Archive only the `diagnostics/pr11_injection` directory and send the
+terminal log. Before deciding a final configuration, require the baseline
+to reproduce PR10 (3,997 proposals / 3,498 accepted on the reference run),
+all planned injections and outcome denominators, unique one-to-one
+assignments and monotone SNR-arm recovery. Review the radius-specific Gaia
+proxy results, brightness/crowding/profile dependence, measured flux
+error and conditional error coverage, sample-size sensitivity, numerical
+quadrature and bootstrap changes. Do not claim independent-field
+generalization, complete photometric errors or real-image purity from this
+one field. An independent real field remains valuable before generalizing
+the paper's claims.
