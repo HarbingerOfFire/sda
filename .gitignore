@@ -1,3 +1,7 @@
 diagnostics/
 __pycache__/
 *.pyc
+build/
+dist/
+*.egg-info/
+.venv/
