@@ -12,12 +12,12 @@ from time import perf_counter
 import numpy as np
 import scipy
 
-from astrometry import (controls, load_json, require, translate_reference,
+from research.astrometry import (controls, load_json, require, translate_reference,
                         validate_inputs)
-from crossmatch import (inside, magnitude_bins, one_to_one, points, read_csv,
+from research.crossmatch import (inside, magnitude_bins, one_to_one, points, read_csv,
                         summarize, write_csv)
-from detection_pipeline import match_candidates, fit_candidates, deduplicate
-from photometry import image_sha256, nonnegative, positive
+from sda.photometry import nonnegative, positive
+from research.photometry import image_sha256
 
 
 from sda._selection import STRATEGIES, FIT_FIELDS, SEED_FIELDS, ATTEMPT_FIELDS, select_candidates, fit_selection
@@ -136,7 +136,7 @@ def main(argv=None):
             require(image_sha256(args.input)==run["image_sha256"],
                     "Original FITS fingerprint differs from verified PR6 run")
             # Lazy import: prefit replay works without astropy or any FITS.
-            from gradient_median import gradient_median
+            from research.io import gradient_median
             start=perf_counter()
             image,_=gradient_median(str(args.input))
             preprocessing_seconds=perf_counter()-start

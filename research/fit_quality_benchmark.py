@@ -10,18 +10,17 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from scipy.spatial import cKDTree
 
-from astrometry import (bootstrap_median, controls, load_json, require,
+from research.astrometry import (bootstrap_median, controls, load_json, require,
                         translate_reference, validate_inputs)
-from crossmatch import inside, one_to_one, points, read_csv
-from detection_pipeline import deduplicate
-from photometry import image_sha256
-from psf_fit import moffat_psf
-from selection_benchmark import (FIT_FIELDS, MATCH_FIELDS, evaluate_catalog,
+from research.crossmatch import inside, one_to_one, points, read_csv
+from sda.detection_pipeline import deduplicate
+from research.photometry import image_sha256
+from sda.psf_fit import moffat_psf
+from research.selection_benchmark import (FIT_FIELDS, MATCH_FIELDS, evaluate_catalog,
                                  select_candidates, write_table, identity_changes)
 
-from sda._selection import POSITION_ARMS, GATES, fixed_cohort, positions_for, nearest_gabor
+from sda._selection import POSITION_ARMS, fixed_cohort, positions_for, nearest_gabor
 
 def fit_tuple(row):
     return tuple(float(row[k]) for k in FIT_FIELDS)
@@ -196,7 +195,7 @@ def main(argv=None):
         image=None
         if args.input is not None:
             require(image_sha256(args.input)==run["image_sha256"],"Original FITS fingerprint differs")
-            from gradient_median import gradient_median
+            from research.io import gradient_median
             image,_=gradient_median(str(args.input))
             require(list(image.shape)==[h,w],"Image shape differs")
             paths.append(args.input)

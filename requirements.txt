@@ -1,7 +1,1 @@
-numpy
-scipy>=1.9
-matplotlib
-astropy
-astroquery
-photutils
-pandas
+.[research]

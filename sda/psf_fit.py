@@ -4,38 +4,6 @@ from . import kernel
 
 DEFAULT_FIT_MAX_NFEV = 10000
 
-def guassian_psf(img: np.ndarray, x0, y0):
-    halfwidth=7
-
-    x0i, y0i = int(round(x0)), int(round(y0))
-    x1, x2 = x0i-halfwidth, x0i+halfwidth+1
-    y1, y2 = y0i-halfwidth, y0i+halfwidth+1
-
-    x1, y1 = max(x1, 0), max(y1,0)
-    x2, y2 = min(x2, img.shape[1]), min(y2, img.shape[0])
-
-    cutout = img[y1:y2, x1:x2]
-    if cutout.size==0: 
-        return None
-    
-    y,x = np.mgrid[0:cutout.shape[0], 0:cutout.shape[1]]
-
-    amp_guess = cutout.max() - np.median(cutout)
-    xo_guess, yo_guess = np.unravel_index(np.argmax(cutout), cutout.shape)[::-1]
-    p0 = (amp_guess, xo_guess, yo_guess, 2.0, 2.0, 0.0, np.median(cutout))
-
-    try:
-        popt, _ = optimize.curve_fit(kernel.twoD_Gaussian,
-                                     (x,y),
-                                     cutout.ravel(),
-                                     p0=p0,
-                                     maxfev=10000)
-    except RuntimeError:
-        return None
-    
-    amp, xo, yo, sigx, sigy, theta, offset = popt
-    return x1+xo, y1+yo, amp, sigx, sigy, theta, offset
-
 def moffat_psf(img: np.ndarray, x0, y0, *, diagnostics=None,
                max_nfev=DEFAULT_FIT_MAX_NFEV):
     """Return the original fit tuple or None; optionally populate diagnostics.

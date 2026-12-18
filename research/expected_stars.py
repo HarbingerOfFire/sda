@@ -8,9 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
-from photometry import (COLOR_MIN, COLOR_MAX, catalog_count,
-                        gaia_to_johnson_v, image_sha256, nonnegative)
-from sig_lim import read_image
+from sda.photometry import nonnegative
+from research.photometry import COLOR_MIN, COLOR_MAX, catalog_count, gaia_to_johnson_v, image_sha256
+from research.sig_lim import read_image
 
 
 def g_query_limit(magnitude, uncertainty, padding=1.0):

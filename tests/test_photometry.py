@@ -7,13 +7,17 @@ import unittest
 
 import numpy as np
 
-from expected_stars import (build_queries, eligible_v, g_query_limit,
+from research.expected_stars import (build_queries, eligible_v, g_query_limit,
                             inside_image, validate_query_count)
-from photometry import (FLUX_BASIS, catalog_count, exposure_seconds,
-                        gaia_to_johnson_v, instrumental_magnitude,
-                        legacy_calibration, limiting_magnitude,
-                        require_integrated_counts, summarize_zero_point)
-from sig_lim import load_calibration
+from sda.photometry import FLUX_BASIS, exposure_seconds, instrumental_magnitude, require_integrated_counts
+from research.photometry import (
+    catalog_count,
+    gaia_to_johnson_v,
+    legacy_calibration,
+    limiting_magnitude,
+    summarize_zero_point,
+)
+from research.sig_lim import load_calibration
 
 
 class PhotometryTests(unittest.TestCase):

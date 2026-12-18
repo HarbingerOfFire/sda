@@ -9,9 +9,10 @@ from pathlib import Path
 
 import numpy as np
 
-from crossmatch import (STAGES, extent_and_provenance, gaia_arrays, inside,
+from research.crossmatch import (STAGES, extent_and_provenance, gaia_arrays, inside,
                         one_to_one, points, read_csv, write_csv, fraction)
-from photometry import image_sha256, positive
+from sda.photometry import positive
+from research.photometry import image_sha256
 
 
 def load_json(path):

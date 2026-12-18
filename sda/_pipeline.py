@@ -30,11 +30,12 @@ def run_pipeline(image, config, margin, aperture_radius, sigma=None, saturation=
     proposals=positions_for(fixed_cohort(seeds,final,w,h,margin),"gate_1")
     stages["gate1"]=proposals
     del grad
-    models,attempts,bg,mask,tiles,noise=fit_models(
+    models,attempts,bg,_,_,noise=fit_models(
         image,proposals,seeds,g,config["match_radius"],budget,aperture_radius,
         sigma=sigma,saturation=saturation,exptime=exptime,zp=zp,zp_error=zp_error)
     stages["raw"]=quality_catalog(models,require_magnitude=zp is not None)
-    for t in SNR_THRESHOLDS:
-        name=f"raw_snr{int(t)}"
-        stages[name]=[r for r in stages["raw"] if r[f"pass_snr{int(t)}"]]
-    return stages,attempts,bg,mask,tiles,noise
+    if include_legacy:
+        for t in SNR_THRESHOLDS:
+            name=f"raw_snr{int(t)}"
+            stages[name]=[r for r in stages["raw"] if r[f"pass_snr{int(t)}"]]
+    return stages,attempts,bg,noise

@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import median
 from time import perf_counter
 
-from detection_pipeline import match_candidates
+from sda.detection_pipeline import match_candidates
 
 
 def read_points(path):

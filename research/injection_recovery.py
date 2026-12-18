@@ -7,23 +7,23 @@ import argparse
 from collections import Counter
 from itertools import product
 import json
-import math
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
 import scipy
-from scipy.ndimage import median_filter, sobel
 from scipy.spatial import cKDTree
 
-from astrometry import controls, load_json, require, translate_reference, bootstrap_median
-from crossmatch import one_to_one, points, read_csv
-from detection_pipeline import detect_gabor, detect_fft, exclude_boundary
-from fit_quality_benchmark import fixed_cohort, positions_for
-from photometry import image_sha256, exposure_seconds, require_integrated_counts, positive, FLUX_BASIS
-from raw_reconstruction import (BETA, FIT_FIELDS, alpha_from_fwhm, background_map,
-    circle_weights, fit_source, photometry, read_verified, stamp)
-from selection_benchmark import select_candidates, fit_selection, write_table, evaluate_catalog
+from research.astrometry import controls, load_json, require, translate_reference, bootstrap_median
+from research.crossmatch import one_to_one, points, read_csv
+from sda.photometry import exposure_seconds, require_integrated_counts, positive, FLUX_BASIS
+from research.photometry import image_sha256
+from research.raw_reconstruction import read_verified
+from sda._raw import BETA, FIT_FIELDS, alpha_from_fwhm, circle_weights, stamp
+from research.selection_benchmark import write_table, evaluate_catalog
+
+from sda._quality import optional_float
+from sda._pipeline import run_pipeline
 
 MAGNITUDES = (14.5, 15.5, 16.5, 17., 17.8, 18.3)
 CROWDS = ("isolated", "near_neighbor")
@@ -31,10 +31,6 @@ PROFILES = ("circular", "elliptical")
 RADIUS = 2.
 INJECT_RADIUS = 25
 STAGES = ("gabor", "fft", "intersection", "gate1", "raw", "raw_snr3", "raw_snr5", "raw_snr10")
-from sda._quality import SNR_THRESHOLDS, optional_float, quality, quality_catalog
-from sda._preprocessing import preprocessing
-
-from sda._pipeline import run_pipeline
 
 
 def replay(image, config, margin, cal, sigma, saturation):
@@ -354,7 +350,7 @@ def main(argv=None):
                 "PR10 input fingerprints differ")
         cal=load_json(args.calibration/"calibration.json")
         require(cal["flux_basis"]==FLUX_BASIS,"Incompatible flux convention")
-        from util import get_first_img
+        from research.io import read_image as get_first_img
         raw,header=get_first_img(str(args.input));image=np.asarray(raw,dtype=float)
         require(image.shape==(h,w) and np.isfinite(image).all(),"Require same finite two-dimensional original image")
         require_integrated_counts(header)

@@ -13,7 +13,8 @@ from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import min_weight_full_bipartite_matching
 
-from photometry import image_sha256, positive
+from sda.photometry import positive
+from research.photometry import image_sha256
 
 
 STAGES = ("gabor", "fft", "matched", "fitted", "final")

@@ -6,11 +6,11 @@ import unittest
 
 import numpy as np
 
-from astrometry import (bootstrap_median, controls, offset_validation,
+from research.astrometry import (bootstrap_median, controls, offset_validation,
                         rematch_translation, split_anchors, transitions,
                         translate_reference, validate_inputs)
-from crossmatch import STAGES, write_csv
-from photometry import image_sha256
+from research.crossmatch import STAGES, write_csv
+from research.photometry import image_sha256
 
 
 class OffsetTests(unittest.TestCase):

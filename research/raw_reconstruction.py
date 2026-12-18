@@ -7,26 +7,30 @@ separate from the existing detector and legacy synthetic Gaia reconstruction.
 import argparse
 from collections import Counter
 import json
-import math
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from scipy.optimize import least_squares
-from scipy.spatial import cKDTree
 
-from astrometry import bootstrap_median,controls,load_json,require,translate_reference
-from crossmatch import points,read_csv
-from fit_quality_benchmark import load_verified_fft,fixed_cohort,positions_for,nearest_gabor
-from photometry import (FLUX_BASIS,exposure_seconds,image_sha256,positive,
-                        require_integrated_counts,instrumental_magnitude)
-from selection_benchmark import evaluate_catalog,write_table,identity_changes,MATCH_FIELDS
+from research.astrometry import bootstrap_median,controls,load_json,require,translate_reference
+from research.crossmatch import read_csv
+from research.fit_quality_benchmark import load_verified_fft
+from sda._selection import fixed_cohort, positions_for
+from sda.photometry import (
+    FLUX_BASIS,
+    exposure_seconds,
+    positive,
+    require_integrated_counts,
+)
+from research.photometry import image_sha256
+from research.selection_benchmark import evaluate_catalog,write_table,identity_changes,MATCH_FIELDS
 
 
-from sda._raw import (BETA, FWHM_MIN, FWHM_MAX, FIT_RADIUS, RENDER_RADIUS, TILE,
-    FIT_OVERSAMPLE, MAX_SHIFT, FIT_FIELDS, alpha_from_fwhm, pixel_profile, stamp,
-    circle_weights, aperture_model_flux, aperture_inside, background_map,
-    fit_source, photometry, render, residual_stats, fit_models)
+from sda._raw import (
+    BETA, FWHM_MIN, FWHM_MAX, RENDER_RADIUS, FIT_OVERSAMPLE, MAX_SHIFT,
+    render, residual_stats, fit_models,
+)
+
 
 def anchor_comparison(models,cohort,maps,raw,calrows,ids):
     """Descriptive comparison to existing calibration sample, not new ZP fit."""
@@ -112,7 +116,7 @@ def main(argv=None):
     try:
         ref,run,pr8,seeds,cohort,proposals,gabor,maps,paths=read_verified(args)
         w,h,m,r,ids,g,v,eligible,bright,raw,_,_=ref
-        from util import get_first_img
+        from research.io import read_image as get_first_img
         image,header=get_first_img(str(args.input));image=np.asarray(image,dtype=float)
         require(list(image.shape)==[h,w],"Raw FITS shape differs")
         require_integrated_counts(header)

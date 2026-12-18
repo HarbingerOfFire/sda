@@ -4,14 +4,12 @@ import contextlib
 import io
 import json
 from pathlib import Path
-import sys
 import tempfile
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 
-from fit_quality_benchmark import (main,POSITION_ARMS,anchor_stats,dedup_rows,
+from research.fit_quality_benchmark import (main,POSITION_ARMS,anchor_stats,dedup_rows,
     fixed_cohort,nearest_gabor,positions_for,retry_failures,verify_lineage)
 
 
@@ -95,7 +93,7 @@ class LineageTests(unittest.TestCase):
                 return None
             diagnostics.update(status="converged",message="",nfev=600,covariance_finite=True)
             return (x,y,10.,1.,1.,2.5,0.,0.)
-        with patch("fit_quality_benchmark.moffat_psf",side_effect=fake):
+        with patch("research.fit_quality_benchmark.moffat_psf",side_effect=fake):
             failed,records,results=retry_failures(None,seeds,attempts,500)
         self.assertEqual(failed,[0])
         self.assertEqual(calls,[(10.,500),(10.,1000),(10.,2000)])
@@ -109,7 +107,7 @@ class LineageTests(unittest.TestCase):
         def fake(image,x,y,*,diagnostics,max_nfev):
             diagnostics.update(status="converged",message="")
             return (x,y,10.,1.,1.,2.5,0.,0.)
-        with patch("fit_quality_benchmark.moffat_psf",side_effect=fake):
+        with patch("research.fit_quality_benchmark.moffat_psf",side_effect=fake):
             with self.assertRaisesRegex(ValueError,"did not reproduce"):
                 retry_failures(None,s,a,500)
 
@@ -117,13 +115,12 @@ class LineageTests(unittest.TestCase):
 class EndToEndTests(unittest.TestCase):
     def test_pr8_to_pr9_full_synthetic_replay(self):
         import test_selection_benchmark as fixture_module
-        from selection_benchmark import main as pr8_main
+        from research.selection_benchmark import main as pr8_main
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             args,image,fits=fixture_module.EndToEndTests().fixture(root)
             p8=root/"pr8";p9=root/"pr9"
-            with patch.dict(sys.modules,{"gradient_median":SimpleNamespace(
-                 gradient_median=lambda _: (image,{}))}),contextlib.redirect_stdout(io.StringIO()):
+            with patch("research.io.gradient_median",return_value=(image,{})), contextlib.redirect_stdout(io.StringIO()):
                 pr8_main(args+["--input",str(fits),"--output",str(p8)])
                 main(args+["--pr8",str(p8),"--input",str(fits),"--output",str(p9)])
             report=json.loads((p9/"fit_quality_benchmark.json").read_text())

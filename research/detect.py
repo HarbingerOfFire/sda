@@ -9,11 +9,10 @@ import numpy as np
 import scipy
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
-import util
-import gradient_median as gm
-from psf_fit import DEFAULT_FIT_MAX_NFEV
-from photometry import image_sha256
-from detection_pipeline import (detect_gabor, detect_fft, match_candidates,
+from research import io
+from sda.psf_fit import DEFAULT_FIT_MAX_NFEV
+from research.photometry import image_sha256
+from sda.detection_pipeline import (detect_gabor, detect_fft, match_candidates,
                                 fit_candidates, deduplicate, exclude_boundary)
 
 def write_csv(path, header, rows):
@@ -73,7 +72,7 @@ def main():
         times[name] = perf_counter() - start
         return result
     start = perf_counter()
-    image, header = timed("preprocessing", gm.gradient_median, args.input)
+    image, header = timed("preprocessing", io.gradient_median, args.input)
     if args.edge_margin * 2 >= min(image.shape):
         parser.error("Edge margin excludes entire image")
     gabor = timed("gabor", detect_gabor, image, args.gabor_orientations,
@@ -124,7 +123,7 @@ def main():
         stage_seconds=times, compute_seconds=elapsed, fit_summary=fit_summary,
         image_sha256=image_sha256(args.input), image_shape=list(image.shape),
         versions=dict(numpy=np.__version__, scipy=scipy.__version__)), indent=2))
-    raw, _ = util.get_first_img(args.input)
+    raw, _ = io.read_image(args.input)
     for name, points in (("gabor",gabor),("fft",fft),("matched",matched)):
         plt.close(overlay(raw, points, name+" candidates: "+str(len(points)),
                           out/(name+".png")))
