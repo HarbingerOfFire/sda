@@ -617,3 +617,106 @@ is not necessarily better astrometry; fitted centroids may agree more
 closely with raw calibrators even when the seed is closer to Gaia. Do not
 optimize solely to Gaia matches. Confirm the preferred strategy using an
 independent field or injection/recovery before publication or default changes.
+
+## Raw-image fitting and reconstruction (PR #10)
+
+This is a separate experimental reconstruction of the **observed** image
+from the PR9 gate-1 position proposals, not the legacy Gaia synthetic field.
+It verifies the original FITS fingerprint, PR5–PR9 input fingerprints and
+gate-1 candidate IDs/coordinates; it does not use Gaia source IDs to fit,
+select or render stars. The existing detector and legacy reconstruction
+entry points remain unchanged.
+
+```sh
+python -m unittest discover -s tests -v
+python raw_reconstruction.py --input ref/ref.fits --detections diagnostics/pr6_detection --gaia diagnostics/pr5_expected_verified --limits diagnostics/pr5_limits/limits.json --calibration diagnostics/pr5_calibration --crossmatch diagnostics/pr6_verified --pr8 diagnostics/pr8_full --pr9 diagnostics/pr9_full --output diagnostics/pr10_raw
+```
+
+No Gaia network query or fresh detection run is required. The expected
+input is 3997 gate-1 position proposals on the reference field; accepted
+raw fit counts and associations are **not** known before the full run.
+Allow time for independent raw fits, aperture uncertainty calculations,
+rendering and evaluation.
+
+### Model and units
+
+- Estimate background with 128-pixel tile medians excluding circular
+  6-pixel regions around all proposals; interpolate tile values across the
+  image. Use the global unmasked median when a tile lacks valid pixels.
+- Fit a simple **circular Moffat** to original integrated pixel counts after
+  subtracting this background, using per-source amplitude and FWHM
+  (1.2–6 px), fixed beta=3, and a local residual constant. Integrate the
+  model over pixels with 3×3 midpoint quadrature. Fit only finite pixels
+  assigned to the nearest candidate within its clipped 15×15 stamp.
+- Initialized at the PR9 gate-1 proposal, the free centroid is bounded
+  +/-1 px per axis from the original FFT seed and must meet the 1-pixel
+  radial guard. An invalid free fit is refitted at the proposal with
+  position fixed; the same saved evaluation budget (500) applies **per
+  attempt**, so fallback can consume another budget. Reject nonconvergence,
+  nonpositive amplitude, width boundaries, insufficient/no core pixels,
+  or pixels above a known saturation header level. Unknown saturation is
+  unassessed; this is not a calibrated star/non-star filter.
+- Estimate analytic infinite circular Moffat flux and the model flux in the
+  **same four-pixel aperture** used by PR5. The latter sums pixel-integrated
+  model counts with exact fractional circle/pixel overlap. Compare 3×3
+  versus 5×5 quadrature at the saved fitted parameters. Edge-incomplete
+  apertures report no calibrated magnitude. The zero point uses aperture
+  counts divided by exposure seconds; never apply it to total PSF flux.
+- Conditional fit covariance uses independent background-only noise
+  (verified PR5 sigma), full-rank Jacobian and no active parameter bounds.
+  Propagate amplitude, width and centroid covariance through the aperture
+  model by finite differences; fixed-center covariance is conditional on
+  that center. Add the calibrated zero-point random error in quadrature.
+  Missing/invalid covariance produces a blank uncertainty. Photon noise,
+  correlated pixels, saturation without a known level, blending, sky and
+  fixed PSF shape systematics are not modeled.
+- Sum accepted positive stellar models on clipped +/-25-pixel rendering
+  stamps. Add the smooth background **once**; do not sum per-source local
+  constants. Infinite analytic total flux, finite rendered flux and
+  four-pixel aperture flux are separate quantities. Stamp wings and edge
+  clipping remove some flux. No simultaneous deblending is attempted.
+
+### Outputs
+
+`diagnostics/pr10_raw/tables/` contains:
+
+- `raw_fit_attempts.csv`: every proposal's acceptance/rejection, original
+  seed/proposal, Gabor flag, neighboring distance, finite pixels, attempts,
+  evaluations, residual RMS and covariance availability.
+- `raw_models.csv`: accepted original-image model parameters, displacement,
+  aperture and analytic total counts, rendered counts, calibrated
+  magnitude and conditional flux/magnitude uncertainties when defined.
+- `anchor_photometry.csv`, `anchor_summary.csv`: fixed original
+  unambiguous FFT seed calibration anchors, accepted/missing measurements,
+  model/reference aperture flux ratios, V residuals and raw centroid
+  separation. Conditional median bootstrap intervals at 2000 and 4000 draws
+  check convergence. These are comparisons against the same selected
+  photometric calibration sample, not independent validation.
+- `stage_summary.csv`, `radius_sweep.csv`, `associations.csv`,
+  `magnitude_recovery.csv`, `transitions.csv`, `chance_controls.csv` and
+  `chance_summary.csv`: three arms (all gate-1 proposals, gate-1 positions
+  of accepted fit IDs, and accepted raw model positions). The accepted-ID
+  comparison separates rejection effects from centroid refinement.
+- `background_tiles.csv`, `residual_summary.csv`: background estimates,
+  background-only versus reconstructed residual RMS, median, MAD and
+  absolute p90 on identical finite pixels and common unmasked background.
+- `reconstruction.png`: original, reconstructed and signed residual map on
+  common display scales.
+- `raw_reconstruction.json`: hashes, settings, acceptance, uncertainty
+  availability, aperture quadrature sensitivity, anchor counts and caveats.
+
+`images/` contains four original-coordinate FITS maps: `background.fits`,
+`stellar.fits`, `reconstructed.fits`, and `residual.fits` (original minus
+model). These are floating integrated-count maps. For review, archive just
+the tables directory (including its preview) rather than the large FITS
+files, while retaining the FITS locally.
+
+### Validation scope
+
+This is a bounded baseline, not a calibrated survey reconstruction.
+Inspect the residual image, crowded/edge/saturated regions, acceptance
+fraction, calibration-star flux residuals and conditional uncertainties
+before adopting the model. A lower residual RMS can reflect fitted noise,
+not necessarily true sources. An independent test field and/or controlled
+injection/recovery is essential before publication claims. No detector
+default or empirical completeness limit is changed.
