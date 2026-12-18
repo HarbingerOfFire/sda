@@ -4,9 +4,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-import detection_pipeline as pipeline
-import kernel
-import psf_fit
+from sda import detection_pipeline as pipeline
+from sda import kernel
+from sda import psf_fit
 
 
 class MatchingTests(unittest.TestCase):
@@ -73,7 +73,7 @@ class FittingTests(unittest.TestCase):
     def test_fit_failure_and_empty_cutout(self):
         for error in (RuntimeError("solver failed"), ValueError("invalid input")):
             info = {}
-            with patch("psf_fit.optimize.curve_fit", side_effect=error):
+            with patch("sda.psf_fit.optimize.curve_fit", side_effect=error):
                 self.assertIsNone(psf_fit.moffat_psf(self.image, 15., 15.,
                                                     diagnostics=info))
             self.assertEqual(info["status"], type(error).__name__)
@@ -130,12 +130,12 @@ class FittingTests(unittest.TestCase):
     def test_budget_forwarded_with_and_without_diagnostics(self):
         for diagnostics in (None, []):
             with self.subTest(diagnostics=diagnostics):
-                with patch("psf_fit.optimize.curve_fit",
+                with patch("sda.psf_fit.optimize.curve_fit",
                            wraps=psf_fit.optimize.curve_fit) as solver:
                     pipeline.fit_candidates(self.image, [(15., 15.)],
                                             diagnostics, max_nfev=500)
                     self.assertEqual(solver.call_args.kwargs["maxfev"], 500)
-        with patch("psf_fit.optimize.curve_fit",
+        with patch("sda.psf_fit.optimize.curve_fit",
                    wraps=psf_fit.optimize.curve_fit) as solver:
             pipeline.fit_candidates(self.image, [(15., 15.)])
             self.assertEqual(solver.call_args.kwargs["maxfev"], 10000)

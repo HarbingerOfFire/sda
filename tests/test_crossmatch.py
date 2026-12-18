@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from crossmatch import (extent_and_provenance, gaia_arrays, inside,
+from research.crossmatch import (extent_and_provenance, gaia_arrays, inside,
                         magnitude_bins, one_to_one, summarize)
 
 

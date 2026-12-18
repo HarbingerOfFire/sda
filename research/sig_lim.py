@@ -5,9 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
-from photometry import (APERTURE_RADIUS, COLOR_MIN, COLOR_MAX, FLUX_BASIS, exposure_seconds,
-                        image_sha256, legacy_calibration, limiting_magnitude,
-                        positive, require_integrated_counts)
+from sda.photometry import APERTURE_RADIUS, FLUX_BASIS, exposure_seconds, positive, require_integrated_counts
+from research.photometry import COLOR_MIN, COLOR_MAX, image_sha256, legacy_calibration, limiting_magnitude
 
 
 def read_image(path):

@@ -98,15 +98,16 @@ class LibraryTests(unittest.TestCase):
         detect_stars(image,config=self.cfg)
         np.testing.assert_array_equal(image,self.image)
 
-    def test_legacy_imports_share_canonical_code(self):
-        import kernel,psf_fit,detection_pipeline,photometry,raw_reconstruction
-        import sda.kernel,sda.psf_fit,sda.detection_pipeline,sda.photometry
-        from sda._raw import fit_source
-        self.assertIs(kernel,sda.kernel)
-        self.assertIs(psf_fit,sda.psf_fit)
-        self.assertIs(detection_pipeline,sda.detection_pipeline)
-        self.assertIs(photometry,sda.photometry)
-        self.assertIs(raw_reconstruction.fit_source,fit_source)
+    def test_research_imports_share_canonical_code(self):
+        from research import raw_reconstruction, injection_recovery, photometry, io
+        from sda import photometry as core_photometry
+        from sda._raw import fit_models
+        from sda._pipeline import run_pipeline
+        from sda._fits import read_image
+        self.assertIs(photometry.instrumental_magnitude,core_photometry.instrumental_magnitude)
+        self.assertIs(raw_reconstruction.fit_models,fit_models)
+        self.assertIs(injection_recovery.run_pipeline,run_pipeline)
+        self.assertIs(io.read_image,read_image)
 
     @unittest.skipUnless(importlib.util.find_spec("astropy"),"optional FITS dependency not installed")
     def test_real_fits_wrapper(self):

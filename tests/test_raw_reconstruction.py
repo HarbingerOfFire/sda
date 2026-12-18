@@ -3,18 +3,18 @@ import contextlib
 import io
 import json
 from pathlib import Path
-import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import numpy as np
 from scipy.spatial import cKDTree
 
-from raw_reconstruction import (alpha_from_fwhm, aperture_inside, aperture_model_flux,
-    background_map,circle_weights,fit_source,main,photometry,pixel_profile,render,residual_stats)
-from photometry import image_sha256,FLUX_BASIS
+from research.raw_reconstruction import main
+from sda._raw import (alpha_from_fwhm, aperture_inside, aperture_model_flux,
+    background_map,circle_weights,fit_source,photometry,pixel_profile,render,residual_stats)
+from sda.photometry import FLUX_BASIS
+from research.photometry import image_sha256
 
 
 class NumericalTests(unittest.TestCase):
@@ -99,14 +99,14 @@ class FitTests(unittest.TestCase):
 class EndToEndTests(unittest.TestCase):
     def test_synthetic_full_reference_chain(self):
         import test_selection_benchmark as fixture_module
-        from selection_benchmark import main as pr8_main
-        from fit_quality_benchmark import main as pr9_main
+        from research.selection_benchmark import main as pr8_main
+        from research.fit_quality_benchmark import main as pr9_main
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             args,image,fits=fixture_module.EndToEndTests().fixture(root)
             cal=root/"c"/"calibration.json";caldata=json.loads(cal.read_text())
             csvpath=root/"c"/"jc_v_calibration_stars.csv"
-            from crossmatch import read_csv,write_csv
+            from research.crossmatch import read_csv,write_csv
             rows=read_csv(csvpath)
             for row in rows:row.update(flux=500.,V_gaia=14.)
             write_csv(csvpath,list(rows[0]),rows)
@@ -117,13 +117,13 @@ class EndToEndTests(unittest.TestCase):
             limits=root/"limits.json";data=json.loads(limits.read_text());data["background_sigma"]=5.
             limits.write_text(json.dumps(data))
             p8=root/"pr8";p9=root/"pr9";p10=root/"pr10"
-            fake=SimpleNamespace(gradient_median=lambda _: (image,{}))
-            with patch.dict(sys.modules,{"gradient_median":fake,
-                            "util":SimpleNamespace(get_first_img=lambda _: (image,{"EXPTIME":30.}))}),                    contextlib.redirect_stdout(io.StringIO()):
+            with patch("research.io.gradient_median",return_value=(image,{})), \
+                 patch("research.io.read_image",return_value=(image,{"EXPTIME":30.})), \
+                 contextlib.redirect_stdout(io.StringIO()):
                 pr8_main(args+["--input",str(fits),"--output",str(p8)])
                 pr9_main(args+["--pr8",str(p8),"--input",str(fits),"--output",str(p9)])
                 # FITS I/O only is stubbed; raw fit, photometry/render and evaluation execute.
-                with patch("raw_reconstruction.save_images"):
+                with patch("research.raw_reconstruction.save_images"):
                     main(args+["--pr8",str(p8),"--pr9",str(p9),"--input",str(fits),"--output",str(p10)])
             report=json.loads((p10/"tables"/"raw_reconstruction.json").read_text())
             self.assertEqual(report["proposals"],2)

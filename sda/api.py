@@ -1,7 +1,6 @@
 """Public, offline star-detection API for two-dimensional astronomical images."""
 from dataclasses import asdict, dataclass, replace
 from numbers import Integral, Real
-from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -9,7 +8,8 @@ import numpy as np
 from ._coordinates import points
 from ._pipeline import run_pipeline
 from ._raw import render
-from .photometry import require_integrated_counts, exposure_seconds as header_exposure
+from ._fits import read_image
+from .photometry import APERTURE_RADIUS, require_integrated_counts, exposure_seconds as header_exposure
 
 
 def _number(value, name, *, minimum=None, strict=False):
@@ -43,7 +43,7 @@ class DetectionConfig:
     matching_method: str = "kdtree"
     edge_margin: int = 0
     fit_max_nfev: int = 500
-    aperture_radius_pixels: float = 4.
+    aperture_radius_pixels: float = APERTURE_RADIUS
     minimum_snr: Optional[float] = 3.
     background_sigma: Optional[float] = None
     saturation_level: Optional[float] = None
@@ -75,7 +75,7 @@ class PhotometricCalibration:
     exposure_seconds: float
     zero_point: float
     zero_point_random_error_mag: float
-    aperture_radius_pixels: float = 4.
+    aperture_radius_pixels: float = APERTURE_RADIUS
 
     def __post_init__(self):
         _number(self.exposure_seconds,"exposure_seconds",minimum=0,strict=True)
@@ -219,7 +219,7 @@ def detect_stars(image, *, config=None, calibration=None, exposure_seconds=None)
         if exposure_seconds is not None and not np.isclose(exposure_seconds,calibration.exposure_seconds,rtol=0,atol=1e-9):
             raise ValueError("exposure differs from calibration")
         exposure_seconds=calibration.exposure_seconds
-    stages,attempts,bg,_,_,sigma=run_pipeline(a,asdict(config),config.edge_margin,
+    stages,attempts,bg,sigma=run_pipeline(a,asdict(config),config.edge_margin,
         config.aperture_radius_pixels,sigma=config.background_sigma,saturation=config.saturation_level,
         exptime=exposure_seconds,zp=None if calibration is None else calibration.zero_point,
         zp_error=None if calibration is None else calibration.zero_point_random_error_mag)
@@ -242,21 +242,7 @@ def detect_fits(path, *, hdu=None, config=None, calibration=None, exposure_secon
     explicit exposure is permitted, and calibration/exposure consistency
     is checked. Rate-valued BUNIT is rejected.
     """
-    try:
-        from astropy.io import fits
-    except ImportError as exc:
-        raise ImportError("FITS input requires the optional dependency: pip install 'pmd-sda[fits]'") from exc
-    with fits.open(Path(path),memmap=False) as hdul:
-        if hdu is None:
-            selected=next((x for x in hdul if getattr(x,"data",None) is not None and x.data.ndim==2),None)
-            if selected is None:
-                raise ValueError("FITS contains no two-dimensional image HDU")
-        else:
-            selected=hdul[hdu]
-            if getattr(selected,"data",None) is None or selected.data.ndim!=2:
-                raise ValueError("selected HDU is not a two-dimensional image")
-        image=np.array(selected.data,copy=True)
-        header=selected.header.copy()
+    image,header=read_image(path,hdu=hdu)
     require_integrated_counts(header)
     config=DetectionConfig() if config is None else config
     if not isinstance(config,DetectionConfig):

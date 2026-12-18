@@ -17,16 +17,6 @@ def twoD_gabor(sigma:float=0.6, theta: float = 0):
 
     return gb
 
-def twoD_Gaussian(coord, amp, xo, yo, sigma_x, sigma_y, theta, offset):
-    x, y = coord
-    xo = float(xo)
-    yo = float(yo)
-    a = (np.cos(theta)**2)/(2*sigma_x**2) + (np.sin(theta)**2)/(2*sigma_y**2)
-    b = -(np.sin(2*theta))/(4*sigma_x**2) + (np.sin(2*theta))/(4*sigma_y**2)
-    c = (np.sin(theta)**2)/(2*sigma_x**2) + (np.cos(theta)**2)/(2*sigma_y**2)
-    g = offset + amp*np.exp(-(a*((x-xo)**2) + 2*b*(x-xo)*(y-yo) + c*((y-yo)**2)))
-    return g.ravel()
-
 def twoD_Moffat(coord, amp, xo, yo, alpha_x, alpha_y, beta, theta, offset):
     x, y = coord
 
@@ -46,8 +36,3 @@ def twoD_Moffat(coord, amp, xo, yo, alpha_x, alpha_y, beta, theta, offset):
     rr = (a * dx**2 + 2 * b * dx * dy + c * dy**2)
 
     return (offset + amp * (1 + rr)**(-beta)).ravel()
-
-def twoD_Moffat_flue(amp, alpha_x, alpha_y, beta):
-    if beta <=1:
-        return np.inf
-    return amp * np.pi * alpha_x * alpha_y / (beta - 1)

@@ -7,13 +7,13 @@ from pathlib import Path
 import numpy as np
 
 from sda import DetectionConfig, PhotometricCalibration, detect_fits, __version__
-from sda.photometry import image_sha256, FLUX_BASIS
-from injection_recovery import compare_rows
-from crossmatch import read_csv, write_csv
+from sda.photometry import FLUX_BASIS
+from research.photometry import image_sha256
+from research.injection_recovery import compare_rows
+from research.crossmatch import read_csv, write_csv
 
 
-def require(condition,message):
-    if not condition:raise ValueError(message)
+from sda._coordinates import require
 
 
 def main(argv=None):

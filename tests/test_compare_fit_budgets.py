@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from compare_fit_budgets import compare_runs, load_run
+from research.compare_fit_budgets import compare_runs, load_run
 
 
 class ComparisonTests(unittest.TestCase):

@@ -1,8 +1,10 @@
 import unittest
 import numpy as np
-from injection_recovery import (quality, inject_stamp, place_batch, score, wilson,
-    summaries, replay, compare_rows, preprocessing, STAGES, synthetic_control)
-from raw_reconstruction import circle_weights
+from research.injection_recovery import (inject_stamp, place_batch, score, wilson,
+    summaries, replay, compare_rows, STAGES, synthetic_control)
+from sda._preprocessing import preprocessing
+from sda._quality import quality
+from sda._raw import circle_weights
 from scipy.ndimage import sobel,median_filter
 
 CAL=dict(aperture_radius_pixels=4.,exposure_seconds=30.,zero_point=20.818984791870342,

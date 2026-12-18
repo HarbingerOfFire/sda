@@ -66,10 +66,14 @@ from photutils.aperture import (
 from scipy.spatial import cKDTree
 from scipy.optimize import curve_fit
 
-from photometry import (APERTURE_RADIUS as CALIBRATION_APERTURE_RADIUS,
-                        COLOR_MIN, COLOR_MAX, FLUX_BASIS, exposure_seconds,
-                        gaia_to_johnson_v, image_sha256, instrumental_magnitude,
-                        require_integrated_counts, summarize_zero_point)
+from sda.photometry import (
+    APERTURE_RADIUS as CALIBRATION_APERTURE_RADIUS,
+    FLUX_BASIS,
+    exposure_seconds,
+    instrumental_magnitude,
+    require_integrated_counts,
+)
+from research.photometry import COLOR_MIN, COLOR_MAX, gaia_to_johnson_v, image_sha256, summarize_zero_point
 
 
 # ============================================================

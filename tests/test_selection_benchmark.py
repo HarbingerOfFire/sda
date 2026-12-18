@@ -3,17 +3,15 @@ import contextlib
 import io
 import json
 from pathlib import Path
-import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import numpy as np
 
-from crossmatch import inside,one_to_one,points,read_csv,write_csv
-from photometry import image_sha256
-from selection_benchmark import (STRATEGIES,FIT_FIELDS,ATTEMPT_FIELDS,
+from research.crossmatch import inside,one_to_one,points,read_csv,write_csv
+from research.photometry import image_sha256
+from research.selection_benchmark import (STRATEGIES,FIT_FIELDS,ATTEMPT_FIELDS,
     select_candidates,fit_selection,check_control_seeds,check_control_fits,
     evaluate_catalog,identity_changes,main)
 
@@ -180,8 +178,7 @@ class EndToEndTests(unittest.TestCase):
             root=Path(tmp);args,image,fits=self.fixture(root)
             out=root/"result"
             # Stub only FITS preprocessing; actual fit, dedup and evaluation.
-            with patch.dict(sys.modules,{"gradient_median":SimpleNamespace(
-                 gradient_median=lambda _: (image,{}))}),contextlib.redirect_stdout(io.StringIO()):
+            with patch("research.io.gradient_median",return_value=(image,{})), contextlib.redirect_stdout(io.StringIO()):
                 main(args+["--input",str(fits),"--output",str(out)])
             report=json.loads((out/"selection_benchmark.json").read_text())
             self.assertTrue(report["control_full_fit_verified"])
