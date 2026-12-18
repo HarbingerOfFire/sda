@@ -433,3 +433,97 @@ systematics. For a convergence check repeat the same command with
 interval endpoints rather than refitting a different seed/split.
 All other outputs should be numerically unchanged. Never overwrite the
 original catalogs. No threshold, radius, WCS, or detector default changes.
+
+## Controlled candidate-selection comparison (PR #8)
+
+Keep the existing detector and its default behavior. This separate benchmark
+reuses the exact PR #6 candidate lists and original selection radius; every
+arm uses the saved fit budget (500 in the verified reference run), original
+preprocessed image, original Moffat fit, and existing deduplication. The
+primary Gaia association radius, radius sweep, footprint and bright-reference
+denominator are inherited from the verified PR #6 crossmatch. No translation
+from PR #7 is applied.
+
+| Arm | Selected seeds |
+|---|---|
+| intersection | Original ordered Gabor rows with at least one FFT neighbor |
+| fft_only | Every FFT row, original order |
+| union_all | FFT rows followed by every Gabor row; retain duplicate/overlapping seeds initially |
+| fft_supplemented | FFT rows followed by Gabor rows with no FFT neighbor within the original selection radius |
+
+The union is intentionally an unrestricted concatenation rather than a
+pre-fit deduplication. The supplemented arm avoids obvious overlapping
+Gabor seeds but still adds Gabor-only candidates. Stable amplitude ties in
+the unchanged final deduplicator follow the seed order (FFT first for
+FFT-based arms). Do not interpret the union's lower candidate association
+fraction as a false-positive rate: two seeds for one star are counted twice
+in its input denominator but one-to-one association can use that star once.
+
+### Full reference-field experiment
+
+Run from the repository root with the original diagnostic folders and FITS:
+
+```sh
+python -m unittest discover -s tests -v
+python selection_benchmark.py --detections diagnostics/pr6_detection --gaia diagnostics/pr5_expected_verified --limits diagnostics/pr5_limits/limits.json --calibration diagnostics/pr5_calibration --crossmatch diagnostics/pr6_verified --input ref/ref.fits --output diagnostics/pr8_full
+```
+
+The image and the catalogs must match the original hashes. The original
+intersection's seed order must match exactly. Its refitted ordered
+parameters must agree with the saved fitted/final catalogs (`rtol=atol=1e-9`),
+and fit attempt identities/statuses and primary-radius association pairs
+must reproduce, before evaluating later arms. If a control fails, stop and
+inspect the intersection outputs; do not interpret incomplete outputs as
+a completed comparison. This can take several minutes because each arm is
+fit independently.
+
+For a fast offline preview (no FITS or astropy needed), replace
+`--input ref/ref.fits --output diagnostics/pr8_full` with
+`--prefit-only --output diagnostics/pr8_prefit`. This mode exports only
+selected-stage evaluation; it does not predict final catalog performance.
+The verified reference inputs give:
+
+| Arm | Selected seeds | Associations | Bright recovered / 4224 |
+|---|---:|---:|---:|
+| intersection | 1746 | 1264 | 1236 |
+| fft_only | 4415 | 3408 | 3178 |
+| union_all | 8487 | 3583 | 3293 |
+| fft_supplemented | 6741 | 3503 | 3242 |
+
+### Outputs and comparison rules
+
+- Each arm has `selected.csv` (original origin catalog and row index);
+  full mode also writes `fit_diagnostics.csv`, `fitted.csv` and `final.csv`.
+  Every successful fit and retained final row has the original selected
+  candidate index. Fit failures remain in the attempt table.
+- `stage_summary.csv`: counts, association/recovery proxies, centroid
+  residuals and conditional bright/faint limit sensitivities; report
+  evaluation-footprint exclusions separately.
+- `radius_sweep.csv`, `magnitude_recovery.csv`: repeat evaluation at the
+  existing radii and examine brightness dependence.
+- `chance_controls.csv`, `chance_summary.csv`: identical 16 displaced Gaia
+  controls from PR #7 applied independently to every evaluated arm/stage.
+- `associations.csv`, `source_recovery.csv`, `source_transitions.csv`:
+  matched source IDs and selected-seed identities, pairwise retained/lost/gained
+  Gaia IDs relative to the control and across the stages of each strategy.
+  These Gaia-ID changes compare independent assignments, not detector lineage.
+- `fit_quality.csv`: success/failure counts, maximum successful evaluations
+  and nonfinite covariances. Review fit failures before claiming a fixed
+  budget is adequate for the extra seeds.
+- `timings.csv`: selection, fitting, and deduplication times per arm; all
+  exclude original candidate generation, shared preprocessing, I/O and
+  evaluation. The shared preprocessing time is logged separately. These
+  are single-run measurements and do not establish end-to-end speedups.
+- `selection_benchmark.json`: validation status, exact input hashes,
+  saved settings and limitations. It is written only after completion.
+
+Compare the **final**, not merely selected, association fraction and bright
+recovery, their sensitivity across radii/magnitude bounds, source-ID
+transitions, displaced control counts and fit quality/cost. Report the
+tradeoff instead of automatically choosing an arm. If the extra seeds
+produce many failed or budget-limited fits, investigate those before
+changing the production detector. The reference image was already inspected
+and is not an independent validation field; do not claim generalizable
+completeness/purity, an empirically calibrated limiting magnitude, or an
+absolute false-positive rate. A further held-out field or injection/recovery
+experiment is still needed before publication claims.
