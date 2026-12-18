@@ -21,9 +21,7 @@ from psf_fit import moffat_psf
 from selection_benchmark import (FIT_FIELDS, MATCH_FIELDS, evaluate_catalog,
                                  select_candidates, write_table, identity_changes)
 
-POSITION_ARMS = ("fitted_control", "seed_positions", "gate_0p5", "gate_1", "gate_2")
-GATES = {"gate_0p5":.5,"gate_1":1.,"gate_2":2.}
-
+from sda._selection import POSITION_ARMS, GATES, fixed_cohort, positions_for, nearest_gabor
 
 def fit_tuple(row):
     return tuple(float(row[k]) for k in FIT_FIELDS)
@@ -114,36 +112,6 @@ def load_verified_fft(d,g,l,c,x,pr8):
                      for i,j in pairs}
     paths += list(files.values())+[pr8/"selection_benchmark.json",pr8/"associations.csv"]
     return ref,run,report,seeds,attempts,fitted,final,gabor,maps,paths
-
-
-def fixed_cohort(seeds,final,w,h,m):
-    """Both positions must be in the same footprint; never change IDs by arm."""
-    ix=[int(a["candidate_index"]) for a in final]
-    original=[seeds[i] for i in ix]
-    mask=inside(points(final),w,h,m)&inside(points(original),w,h,m)
-    return [(s,f) for s,f,k in zip(original,final,mask) if k]
-
-
-def positions_for(cohort,arm):
-    require(arm in POSITION_ARMS,"Unknown position arm")
-    rows=[]
-    for seed,fit in cohort:
-        sx,sy=float(seed["x"]),float(seed["y"])
-        fx,fy=float(fit["x"]),float(fit["y"])
-        shift=float(np.hypot(fx-sx,fy-sy))
-        use_fit=arm=="fitted_control" or (arm in GATES and shift<=GATES[arm])
-        x,y=(fx,fy) if use_fit else (sx,sy)
-        rows.append(dict(candidate_index=int(seed["candidate_index"]),x=x,y=y,
-                         position_origin="fit" if use_fit else "seed",displacement_px=shift))
-    return rows
-
-
-def nearest_gabor(seeds,gabor,radius):
-    """A support feature independent of Gaia labels, not a detection gate."""
-    if not len(gabor):
-        return [(None,False) for _ in seeds]
-    dist,_=cKDTree(gabor).query(points(seeds))
-    return [(float(d),bool(d<=radius)) for d in dist]
 
 
 def anchor_stats(arms,cohort,maps,raw,repeats,seed=851):

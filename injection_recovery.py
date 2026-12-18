@@ -31,97 +31,23 @@ PROFILES = ("circular", "elliptical")
 RADIUS = 2.
 INJECT_RADIUS = 25
 STAGES = ("gabor", "fft", "intersection", "gate1", "raw", "raw_snr3", "raw_snr5", "raw_snr10")
-SNR_THRESHOLDS = (3., 5., 10.)
+from sda._quality import SNR_THRESHOLDS, optional_float, quality, quality_catalog
+from sda._preprocessing import preprocessing
 
-
-def optional_float(value):
-    try:
-        v = float(value)
-        return v if np.isfinite(v) else None
-    except (TypeError, ValueError):
-        return None
-
-
-def quality(row):
-    """Conditional photometric SNR, not a probability that a source is real."""
-    flux = optional_float(row.get("aperture_flux_counts"))
-    err = optional_float(row.get("aperture_flux_error_conditional"))
-    complete = row.get("aperture_complete") in (True, "True")
-    mag = optional_float(row.get("v_model"))
-    magerr = optional_float(row.get("v_error_conditional"))
-    snr = None
-    if complete and flux is not None and flux > 0 and err is not None and err > 0:
-        snr = optional_float(flux / err)
-    usable = snr is not None and mag is not None and magerr is not None and magerr >= 0
-    if not complete:
-        flag = "incomplete_aperture"
-    elif not usable:
-        flag = "uncertainty_unavailable"
-    elif snr < 3:
-        flag = "snr_below_3"
-    elif snr < 5:
-        flag = "snr_3_to_5"
-    elif snr < 10:
-        flag = "snr_5_to_10"
-    else:
-        flag = "snr_at_least_10"
-    return dict(conditional_snr=snr, quality_flag=flag,
-                **{f"pass_snr{int(t)}":bool(usable and snr >= t) for t in SNR_THRESHOLDS})
-
-
-def quality_catalog(models):
-    return [dict(row, **quality(row)) for row in models]
-
-
-def preprocessing(image):
-    # Exact gradient_median operations on the raw float array; verify the
-    # unmodified-image outputs against the saved detector before injections.
-    a = np.asarray(image, dtype=np.float64)
-    return median_filter(np.hypot(sobel(a, axis=0, mode="mirror"),
-                                 sobel(a, axis=1, mode="mirror")),
-                         size=7, mode="mirror")
+from sda._pipeline import run_pipeline
 
 
 def replay(image, config, margin, cal, sigma, saturation):
-    """Rerun original intersection and the experimental FFT->gate1->raw chain."""
-    h,w = image.shape
-    grad = preprocessing(image)
-    ga = exclude_boundary(detect_gabor(grad, config["gabor_orientations"],
-        config["gabor_threshold"]), image.shape, config["edge_margin"])
-    ft = exclude_boundary(detect_fft(grad, config["psf_fwhm"], config["psf_beta"],
-        config["psf_size"], config["fft_threshold"]), image.shape, config["edge_margin"])
-    g = np.asarray(ga, dtype=float).reshape(-1,2)[:,::-1]
-    f = np.asarray(ft, dtype=float).reshape(-1,2)[:,::-1]
-    stages = {name:[dict(candidate_index=i,x=float(x),y=float(y))
-                    for i,(x,y) in enumerate(xy)] for name,xy in (("gabor",g),("fft",f))}
-    budget = config["fit_max_nfev"]
-    legacy_seeds = select_candidates(g,f,config["match_radius"],config["matching_method"],"intersection")
-    _,legacy,_,_,_ = fit_selection(grad,legacy_seeds,budget)
-    stages["intersection"] = legacy
-    seeds = select_candidates(g,f,config["match_radius"],config["matching_method"],"fft_only")
-    _,final,_,_,_ = fit_selection(grad,seeds,budget)
-    proposals = positions_for(fixed_cohort(seeds,final,w,h,margin),"gate_1")
-    stages["gate1"] = proposals
-    del grad
-    models=[]; attempts=[]
-    if proposals:
-        bg,_,_=background_map(image,proposals)
-        residual=image-bg
-        tree=cKDTree(points(proposals))
-        saturated=None if saturation is None else image>=saturation
-        for i,q in enumerate(proposals):
-            j=q["candidate_index"];s=seeds[j]
-            status,fit,cov=fit_source(residual,q,s,tree,i,sigma,budget,saturated=saturated)
-            attempts.append(dict(candidate_index=j,status=status["status"]))
-            if fit is not None:
-                models.append(dict(candidate_index=j,**dict(zip(FIT_FIELDS,map(float,fit))),
-                    method=status["method"],**photometry(fit,cov,cal["aperture_radius_pixels"],
-                      cal["exposure_seconds"],cal["zero_point"],cal["zero_point_random_error_mag"],w,h)))
-    stages["raw"]=quality_catalog(models)
-    for t in SNR_THRESHOLDS:
-        name=f"raw_snr{int(t)}"
-        stages[name]=[r for r in stages["raw"] if r[f"pass_snr{int(t)}"]]
-    return stages,attempts
+    """Use the same package pipeline as the public detector and retain legacy arm."""
+    stages,attempts,*_=run_pipeline(image,config,margin,cal["aperture_radius_pixels"],
+        sigma=sigma,saturation=saturation,exptime=cal["exposure_seconds"],
+        zp=cal["zero_point"],zp_error=cal["zero_point_random_error_mag"],include_legacy=True)
+    # Preserve the historical PR11 export schema and order for research runs.
+    for name in ("raw","raw_snr3","raw_snr5","raw_snr10"):
+        stages[name]=[{k:v for k,v in row.items() if k not in
+                      ("beta","gabor_supported","shift_from_seed_px")}
+                     for row in stages[name]]
+    return stages,[dict(candidate_index=r["candidate_index"],status=r["status"]) for r in attempts]
 
 
 def compare_rows(actual, saved, numeric, identities=()):

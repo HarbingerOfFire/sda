@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pmd-sda"
+dynamic = ["version"]
+description = "Experimental stellar detection and raw-image PSF photometry"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23", "scipy>=1.9"]
+
+[project.optional-dependencies]
+fits = ["astropy>=5"]
+research = ["astropy>=5", "matplotlib", "astroquery", "photutils", "pandas"]
+
+[project.urls]
+Repository = "https://github.com/HarbingerOfFire/sda"
+
+[tool.setuptools]
+packages = ["sda"]
+
+[tool.setuptools.dynamic]
+version = {attr = "sda.__version__"}
