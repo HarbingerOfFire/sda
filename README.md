@@ -527,3 +527,93 @@ and is not an independent validation field; do not claim generalizable
 completeness/purity, an empirically calibrated limiting magnitude, or an
 absolute false-positive rate. A further held-out field or injection/recovery
 experiment is still needed before publication claims.
+
+## FFT fit-quality and centroid refinement audit (PR #9)
+
+The PR8 full benchmark showed that FFT-only greatly improves bright-source
+recovery, but 415 bright associations disappeared between the selected and
+fitted stages (90 new associations appeared). The existing Moffat fit starts
+at the cutout maximum and is not constrained to remain near the seed.
+This experiment asks whether large shifts are useful refinement or
+potential miscentering. It does **not** change the fitter, apply an offset
+to the WCS, or replace the default intersection detector.
+
+Use the verified PR5/PR6 diagnostic directories and completed PR8 run.
+The script rechecks all prior input fingerprints and the FFT-only seed
+order, attempt lineage, original final deduplication, and saved PR8
+selected/fitted/final primary-radius association identities.
+
+### Position-only experiment, optionally retry the failed fits
+
+```sh
+python -m unittest discover -s tests -v
+python fit_quality_benchmark.py --detections diagnostics/pr6_detection --gaia diagnostics/pr5_expected_verified --limits diagnostics/pr5_limits/limits.json --calibration diagnostics/pr5_calibration --crossmatch diagnostics/pr6_verified --pr8 diagnostics/pr8_full --input ref/ref.fits --output diagnostics/pr9_full
+```
+
+Omit `--input ref/ref.fits` and choose a different output directory for a
+fast, entirely offline position-only replay. Supplying the original
+fingerprinted FITS also retries only the original FFT fits that exhausted
+their evaluation budget. No Gaia network query is needed.
+
+The fixed cohort contains the original PR8 FFT-only final IDs whose seed
+and fitted positions are both inside the common footprint (3997 of the
+4014 reference final rows). All five position arms have exactly the same
+candidate IDs, order and denominator; no new deduplication is applied.
+
+| Position arm | Coordinates |
+|---|---|
+| fitted_control | Original fitted centroid |
+| seed_positions | Original FFT seed |
+| gate_0p5 | Fitted if displacement <= 0.5 px, otherwise seed |
+| gate_1 | Fitted if displacement <= 1 px, otherwise seed |
+| gate_2 | Fitted if displacement <= 2 px, otherwise seed |
+
+The gates are simple exploratory displacement sensitivity checks, not
+calibrated decision rules. They never use Gaia labels to select coordinates.
+These are **position-only** catalogs: a seed fallback must not inherit a
+Moffat fit's parameters or be used directly for image reconstruction.
+Compare Gaia association, bright reference recovery, radius and magnitude
+sensitivities, displaced controls, and the fixed raw DAO anchor pairs.
+The anchors are the original unambiguous FFT seed-to-Gaia associations
+with a raw DAO standard and membership in the fixed cohort. The paired
+bootstrap is conditional on this previously selected sample, not an
+independent astrometric truth or spatially correlated uncertainty model.
+Repeat with `--bootstrap-repeats 4000` and another output directory to
+check interval convergence. The proximity-based Gabor-support groups use
+whole-catalog associations, not separate reassignments or a purity claim.
+
+If the optional original FITS is supplied, retry budget-exhausted fits at
+the saved budget, twice and four times that budget (500, 1000 and 2000 for
+the reference field). The original failed status/message must reproduce
+at the first budget. The retry arms add only converged fits to the original
+fitted list, preserving seed order, then run the original deduplicator
+again. Retry comparisons use the full original FFT final catalog as their
+control, not the fixed position cohort. No new default budget is chosen.
+A parameter stability count uses equality within rtol=atol=1e-9 for
+successful retries at both higher budgets. Numerical convergence is not
+physical quality.
+
+Outputs:
+- `seed_fit_diagnostics.csv`: all FFT seed identities and fit displacement,
+  geometric Moffat FWHM, axis ratio, numerical outcomes, Gabor support,
+  dedup retention, and saved stage association identities.
+- The five position CSVs: x/y and source of centroid, not fit parameters.
+- `summary.csv`, `radius_sweep.csv`, `magnitude_recovery.csv`,
+  `associations.csv`, `transitions.csv`, `chance_controls.csv` and
+  `chance_summary.csv`: evaluation and identity changes.
+- `raw_anchor_summary.csv`: fixed-pair median and p90 separation,
+  conditional 95% paired bootstrap intervals and improved/worsened/unchanged
+  counts. Positive paired improvement means closer to the raw centroid.
+- `support_summary.csv`: Gabor-supported versus unsupported association
+  fractions conditional on each catalog's existing global assignment.
+- Optional `retry_attempts.csv`, `retry_summary.csv` and retry fit catalogs:
+  original exhausted seeds, statuses, evaluations, covariances, timing,
+  parameters, numerical stability and separate deduplicated results.
+- `fit_quality_benchmark.json`: precise input hashes, mode, cohort and
+  uncertainty settings. No production configuration change.
+
+The reference field is already inspected. A gate with more Gaia associations
+is not necessarily better astrometry; fitted centroids may agree more
+closely with raw calibrators even when the seed is closer to Gaia. Do not
+optimize solely to Gaia matches. Confirm the preferred strategy using an
+independent field or injection/recovery before publication or default changes.
