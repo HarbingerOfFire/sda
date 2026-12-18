@@ -18,9 +18,7 @@ def load_json(path):
     return json.loads(Path(path).read_text())
 
 
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
+from sda._coordinates import require
 
 
 def validate_inputs(detections, gaia, limits_path, calibration, crossmatch):
