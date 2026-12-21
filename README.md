@@ -155,6 +155,12 @@ See [research protocols](docs/research_workflow.md) for all arguments and
 archived workflows, and [validation evidence](docs/validation.md) for the
 scientific results and limitations.
 
+## Documentation and publication
+
+- [Public API reference](docs/api.md) and [offline synthetic-field example](examples/synthetic_field.py).
+- [Contributing and support](CONTRIBUTING.md); run the synthetic example and tests before proposing changes.
+- [JOSS software-paper draft](paper/paper.md) and [readiness checklist](docs/joss_readiness.md). The paper is in preparation; no journal submission or acceptance is implied.
+
 ## Layout
 
 - `sda/`: installable detection, fitting, photometry and reconstruction.
@@ -167,5 +173,5 @@ scientific results and limitations.
 This is a reproducible single-field research baseline, not a validated
 survey pipeline. Crowding, unavailable gain/saturation, conditional
 uncertainty coverage, and independent-field generalization remain
-limitations. A public package-registry release and scientific manuscript are
-not yet established.
+limitations. The software is released and cited via Zenodo; a software paper and separate
+technical report are in preparation. It is not published to a package registry.
